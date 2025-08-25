@@ -1,0 +1,56 @@
+# Build artifacts
+_build/
+priv/*.so
+build/
+
+# Erlang compiled files
+*.beam
+*.plt
+*.app
+
+# Logs
+*.log
+logs/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Rebar3
+.rebar3
+
+# Dependencies
+deps/
+
+# Coverage
+cover/
+_build/test/cover/
+
+# Documentation
+doc/
+
+# Temporary files
+*.tmp
+*.temp
+
+# Model files (typically large)
+*.pt
+*.pth
+*.onnx
+*.pb
+
+# Library downloads
+libtorch/
+onnxruntime/

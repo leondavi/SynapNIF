@@ -1,0 +1,19 @@
+{application, synapnif,
+ [
+  {description, "Erlang NIF for PyTorch and ONNX"},
+  {vsn, "1.0.0"},
+  {registered, []},
+  {applications, [kernel, stdlib]},
+  {mod, {synapnif_app, []}},
+  {env, []},
+  {modules, [
+    synapnif,
+    ml_statem,
+    torch_tensor,
+    onnx_tensor,
+    synapnif_app,
+    synapnif_sup
+  ]},
+  {licenses, ["MIT"]},
+  {links, [{"GitHub", "https://github.com/leondavi/SynapNIF"}]}
+ ]}.

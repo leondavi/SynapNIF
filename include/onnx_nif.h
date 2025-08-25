@@ -1,0 +1,68 @@
+#ifndef ONNX_NIF_H
+#define ONNX_NIF_H
+
+#include "synapnif_common.h"
+#include <onnxruntime_cxx_api.h>
+#include <memory>
+
+class ONNXModel : public IMLModel {
+private:
+    std::unique_ptr<Ort::Session> session;
+    Ort::Env env;
+    Ort::SessionOptions session_options;
+    std::vector<std::string> input_names;
+    std::vector<std::string> output_names;
+    std::vector<std::vector<int64_t>> input_shapes;
+    std::vector<std::vector<int64_t>> output_shapes;
+    bool loaded;
+
+public:
+    ONNXModel();
+    ~ONNXModel() override = default;
+    
+    bool load_model(const std::string& path) override;
+    bool predict(const std::vector<void*>& inputs, std::vector<void*>& outputs) override;
+    MLBackend get_backend() const override { return MLBackend::ONNX; }
+    
+    // ONNX specific methods
+    const std::vector<std::string>& get_input_names() const { return input_names; }
+    const std::vector<std::string>& get_output_names() const { return output_names; }
+    const std::vector<std::vector<int64_t>>& get_input_shapes() const { return input_shapes; }
+    const std::vector<std::vector<int64_t>>& get_output_shapes() const { return output_shapes; }
+    bool run_inference(const std::vector<Ort::Value>& inputs, std::vector<Ort::Value>& outputs);
+};
+
+class ONNXTensor : public IMLTensor {
+private:
+    Ort::Value tensor;
+    std::vector<int64_t> shape;
+    ONNXTensorElementDataType element_type;
+    size_t element_size;
+
+public:
+    ONNXTensor();
+    ONNXTensor(Ort::Value&& t);
+    ONNXTensor(const std::vector<int64_t>& shape, ONNXTensorElementDataType dtype);
+    ~ONNXTensor() override = default;
+    
+    void* get_data() override;
+    const void* get_data() const override;
+    std::vector<int64_t> get_shape() const override;
+    size_t get_size() const override;
+    MLBackend get_backend() const override { return MLBackend::ONNX; }
+    
+    // ONNX specific methods
+    Ort::Value& get_ort_value() { return tensor; }
+    const Ort::Value& get_ort_value() const { return tensor; }
+    bool from_data(const void* data, const std::vector<int64_t>& shape, ONNXTensorElementDataType dtype);
+    ONNXTensorElementDataType get_dtype() const { return element_type; }
+    size_t get_element_size() const { return element_size; }
+};
+
+// ONNX specific NIF functions
+ERL_NIF_TERM onnx_create_tensor_from_list_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]);
+ERL_NIF_TERM onnx_tensor_to_list_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]);
+ERL_NIF_TERM onnx_tensor_shape_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]);
+ERL_NIF_TERM onnx_tensor_dtype_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]);
+
+#endif // ONNX_NIF_H
