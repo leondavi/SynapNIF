@@ -78,17 +78,17 @@ test_onnx_tensors(_Config) ->
 
 test_state_machine(_Config) ->
     %% Test state machine functionality
-    {ok, StateMachine} = ml_statem:start_link(torch),
+    {ok, StateMachine} = ml_predict_statem:start_link(torch),
     
     %% Test model info retrieval
-    Info = ml_statem:get_model_info(StateMachine),
+    Info = ml_predict_statem:get_model_info(StateMachine),
     #{backend := torch, loaded := false} = Info,
     
     %% Test tensor creation through state machine
-    {ok, _Tensor} = ml_statem:create_tensor(StateMachine, [2, 2]),
+    {ok, _Tensor} = ml_predict_statem:create_tensor(StateMachine, [2, 2]),
     
     %% Test tensor creation from data
-    {ok, _Tensor2} = ml_statem:create_tensor_from_data(StateMachine, [1.0, 2.0, 3.0, 4.0], [2, 2]),
+    {ok, _Tensor2} = ml_predict_statem:create_tensor_from_data(StateMachine, [1.0, 2.0, 3.0, 4.0], [2, 2]),
     
     %% Clean up
-    ml_statem:stop(StateMachine).
+    ml_predict_statem:stop(StateMachine).

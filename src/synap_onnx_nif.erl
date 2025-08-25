@@ -171,7 +171,7 @@ get_onnx_version() ->
 %% @doc Load the NIF library
 %%--------------------------------------------------------------------
 init() ->
-    SoName = case code:priv_dir(?MODULE) of
+    SoName = case code:priv_dir(synapnif) of
         {error, bad_name} ->
             case filelib:is_dir(filename:join(["..", priv])) of
                 true ->

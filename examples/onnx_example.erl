@@ -40,22 +40,22 @@ simple_tensor_example() ->
 model_prediction_example(ModelPath) ->
     io:format("=== ONNX Model Prediction Example ===~n"),
     
-    % Start the ML state machine with ONNX backend
-    {ok, StateMachine} = ml_statem:start_link(onnx),
+    % Start the ML prediction state machine with ONNX backend
+    {ok, StateMachine} = ml_predict_statem:start_link(onnx),
     
     try
         % Load the model
-        case ml_statem:load_model(StateMachine, ModelPath) of
+        case ml_predict_statem:load_model(StateMachine, ModelPath) of
             ok ->
                 io:format("Model loaded successfully~n"),
                 
                 % Create some input tensors
                 InputData = [1.0, 2.0, 3.0, 4.0],
                 InputShape = [1, 4], % Batch size 1, 4 features
-                {ok, InputTensor} = ml_statem:create_tensor_from_data(StateMachine, InputData, InputShape),
+                {ok, InputTensor} = ml_predict_statem:create_tensor_from_data(StateMachine, InputData, InputShape),
                 
                 % Run prediction
-                case ml_statem:predict(StateMachine, [InputTensor]) of
+                case ml_predict_statem:predict(StateMachine, [InputTensor]) of
                     {ok, Outputs} ->
                         io:format("Prediction successful, outputs: ~p~n", [length(Outputs)]),
                         
@@ -72,7 +72,7 @@ model_prediction_example(ModelPath) ->
                 io:format("Failed to load model: ~p~n", [Reason])
         end
     after
-        ml_statem:stop(StateMachine)
+        ml_predict_statem:stop(StateMachine)
     end.
 
 %% Example of various tensor operations
@@ -80,14 +80,14 @@ tensor_operations_example() ->
     io:format("=== ONNX Tensor Operations Example ===~n"),
     
     % Create a state machine for tensor operations
-    {ok, StateMachine} = ml_statem:start_link(onnx),
+    {ok, StateMachine} = ml_predict_statem:start_link(onnx),
     
     try
         % Test different tensor shapes
         Shapes = [[3], [2, 3], [2, 3, 4], [1, 28, 28]],
         
         lists:foreach(fun(Shape) ->
-            {ok, Tensor} = ml_statem:create_tensor(StateMachine, Shape),
+            {ok, Tensor} = ml_predict_statem:create_tensor(StateMachine, Shape),
             {ok, TensorShape} = onnx_tensor:shape(Tensor),
             {ok, TensorSize} = onnx_tensor:size(Tensor),
             {ok, DataType} = onnx_tensor:dtype(Tensor),
@@ -97,11 +97,11 @@ tensor_operations_example() ->
         % Test with different data types (when implemented)
         Data = lists:seq(1, 12),
         FloatData = [float(X) || X <- Data],
-        {ok, Tensor} = ml_statem:create_tensor_from_data(StateMachine, FloatData, [3, 4]),
+        {ok, Tensor} = ml_predict_statem:create_tensor_from_data(StateMachine, FloatData, [3, 4]),
         {ok, RetrievedData} = onnx_tensor:to_list(Tensor),
         io:format("Original: ~p~n", [FloatData]),
         io:format("Retrieved: ~p~n", [RetrievedData])
         
     after
-        ml_statem:stop(StateMachine)
+        ml_predict_statem:stop(StateMachine)
     end.

@@ -1,13 +1,57 @@
 # SynapNIF
 
-Erlang NIF (Native Implemented Functions) for PyTorch and ONNX Runtime integration.
+Erlang NIF (Native Implemented Functions) for PyTorch and ONNX ## Architecture
 
-SynapNIF provides a unified interface for machine learning inference in Erlang applications, supporting both PyTorch and ONNX models through a common state machine architecture.
+### Core Components
+
+1. **synapnif.erl**: Main NIF module with low-level functions
+2. **ml_predict_statem.erl and ml_train_statem.erl**: Specialized state machines for ML operations
+3. **torch_tensor.erl**: PyTorch tensor utilities
+4. **onnx_tensor.erl**: ONNX tensor utilities
+
+### State Machines
+
+#### ml_predict_statem (Prediction/Inference)
+- **Backends**: Both PyTorch and ONNX supported
+- **States**: idle → loading → ready → predicting
+- **Checkpoint Support**: 
+  - PyTorch: File and message-based checkpoint loading
+  - ONNX: Regular model loading only
+
+#### ml_train_statem (Training)
+- **Backends**: PyTorch only (ONNX training not supported)
+- **States**: idle → loading → ready → training → saving_checkpoint
+- **Features**: Training parameters, checkpoint save/load, model training
+
+### Training vs Prediction
+
+```erlang
+%% For prediction/inference (both PyTorch and ONNX)
+{ok, PredictSM} = ml_predict_statem:start_link(torch), % or onnx
+ok = ml_predict_statem:load_model(PredictSM, "model.pt"),
+{ok, Outputs} = ml_predict_statem:predict(PredictSM, [Inputs]).
+
+%% For training (PyTorch only)
+{ok, TrainSM} = ml_train_statem:start_link(torch),
+ok = ml_train_statem:set_training_params(TrainSM, #{learning_rate => 0.001}),
+ok = ml_train_statem:load_model(TrainSM, "model.pt"),
+ok = ml_train_statem:train(TrainSM, TrainData, Labels, Epochs),
+ok = ml_train_statem:save_checkpoint(TrainSM, "checkpoint.pth").
+
+%% Checkpoint loading from file or message
+ok = ml_predict_statem:load_checkpoint(PredictSM, "checkpoint.pth"),
+ok = ml_predict_statem:load_checkpoint_from_message(PredictSM, CheckpointBinary).
+```tion.
+
+SynapNIF provides specialized state machines for machine learning operations in Erlang applications, supporting both PyTorch and ONNX models with separate training and prediction workflows.
 
 ## Features
 
 - **Dual Backend Support**: Both PyTorch and ONNX Runtime backends
-- **Common State Machine**: Unified interface for all ML operations
+- **Specialized State Machines**: 
+  - `ml_predict_statem`: For inference operations (both PyTorch and ONNX)
+  - `ml_train_statem`: For training operations (PyTorch only)
+- **Checkpoint Support**: Save/load model checkpoints from files or binary messages
 - **Tensor Operations**: Native tensor creation and manipulation for both backends
 - **Type Safety**: Erlang specs and type checking
 - **Resource Management**: Automatic memory management for models and tensors
@@ -50,24 +94,24 @@ rebar3 shell
 
 ```erlang
 % Create a PyTorch model manager
-{ok, TorchStatem} = ml_statem:start_link(torch).
+{ok, TorchStatem} = ml_predict_statem:start_link(torch).
 
 % Load a model
-ok = ml_statem:load_model(TorchStatem, "path/to/model.pt").
+ok = ml_predict_statem:load_model(TorchStatem, "path/to/model.pt").
 
 % Create input tensors
 {ok, InputTensor} = torch_tensor:from_list([1.0, 2.0, 3.0, 4.0], [2, 2]).
 
 % Run prediction
-{ok, Outputs} = ml_statem:predict(TorchStatem, [InputTensor]).
+{ok, Outputs} = ml_predict_statem:predict(TorchStatem, [InputTensor]).
 
 % Create an ONNX model manager
-{ok, ONNXStatem} = ml_statem:start_link(onnx).
-ok = ml_statem:load_model(ONNXStatem, "path/to/model.onnx").
+{ok, ONNXStatem} = ml_predict_statem:start_link(onnx).
+ok = ml_predict_statem:load_model(ONNXStatem, "path/to/model.onnx").
 
 % Create ONNX tensors
 {ok, ONNXTensor} = onnx_tensor:from_list([1.0, 2.0, 3.0, 4.0], [2, 2]).
-{ok, ONNXOutputs} = ml_statem:predict(ONNXStatem, [ONNXTensor]).
+{ok, ONNXOutputs} = ml_predict_statem:predict(ONNXStatem, [ONNXTensor]).
 ```
 
 ## Architecture
@@ -92,17 +136,17 @@ ok = ml_statem:load_model(ONNXStatem, "path/to/model.onnx").
 
 ```erlang
 % Create model state machine
-{ok, StateMachine} = ml_statem:start_link(Backend).
-{ok, StateMachine} = ml_statem:start_link(Name, Backend).
+{ok, StateMachine} = ml_predict_statem:start_link(Backend).
+{ok, StateMachine} = ml_predict_statem:start_link(Name, Backend).
 
 % Load model from file
-ok = ml_statem:load_model(StateMachine, ModelPath).
+ok = ml_predict_statem:load_model(StateMachine, ModelPath).
 
 % Run prediction
-{ok, Outputs} = ml_statem:predict(StateMachine, Inputs).
+{ok, Outputs} = ml_predict_statem:predict(StateMachine, Inputs).
 
 % Get model information
-Info = ml_statem:get_model_info(StateMachine).
+Info = ml_predict_statem:get_model_info(StateMachine).
 ```
 
 ### PyTorch Tensors

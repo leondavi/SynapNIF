@@ -323,8 +323,14 @@ extern "C" {
         (void)argv;
         return make_error(env, "PyTorch support not compiled");
 #else
-        const char* message = "PyTorch NIF is working!";
-        return make_ok(env, enif_make_string(env, message, ERL_NIF_LATIN1));
+        try {
+            // Simple test - just check if we can create a basic tensor
+            torch::Tensor tensor = torch::ones({2, 2});
+            const char* message = "PyTorch NIF is working with tensor support!";
+            return make_ok(env, enif_make_string(env, message, ERL_NIF_LATIN1));
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
 #endif
     }
 

@@ -11,7 +11,7 @@ OS=$(uname -s)
 ARCH=$(uname -m)
 
 # Create build directory
-mkdir -p build
+mkdir -p _build/deps
 
 # Download and setup LibTorch
 TORCH_VERSION="2.2.2"
@@ -29,10 +29,10 @@ else
 fi
 
 # Download LibTorch if not exists
-if [ ! -d "build/libtorch" ]; then
+if [ ! -d "_build/deps/libtorch" ]; then
     echo "Downloading LibTorch..."
     echo "URL: $TORCH_URL"
-    cd build
+    cd _build/deps
     
     # Remove any existing corrupted download
     rm -f libtorch.zip
@@ -60,11 +60,11 @@ if [ ! -d "build/libtorch" ]; then
         echo "Please check your internet connection and try again"
         exit 1
     fi
-    cd ..
+    cd ../..
 fi
 
 # Set environment variables
-export TORCH_ROOT="$(pwd)/build/libtorch"
+export TORCH_ROOT="$(pwd)/_build/deps/libtorch"
 export CMAKE_PREFIX_PATH="$TORCH_ROOT:$CMAKE_PREFIX_PATH"
 
 echo "PyTorch setup complete!"

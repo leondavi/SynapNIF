@@ -8,7 +8,8 @@
   {env, []},
   {modules, [
     synapnif,
-    ml_statem,
+    ml_train_statem,
+    ml_predict_statem,
     torch_tensor,
     onnx_tensor,
     synapnif_app,

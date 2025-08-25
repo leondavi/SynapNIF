@@ -1,4 +1,4 @@
--module(ml_statem).
+-module(ml_predict_statem).
 -behaviour(gen_statem).
 
 %% API
@@ -7,6 +7,8 @@
     start_link/2,
     stop/1,
     load_model/2,
+    load_checkpoint/2,
+    load_checkpoint_from_message/2,
     predict/2,
     get_model_info/1,
     create_tensor/2,
@@ -34,55 +36,70 @@
     model_ref :: reference() | undefined,
     model_path :: string() | undefined,
     model_loaded = false :: boolean(),
-    last_error :: string() | undefined
+    last_error :: string() | undefined,
+    checkpoint_path :: string() | undefined,
+    prediction_in_progress = false :: boolean()
 }).
 
 -type backend() :: torch | onnx.
--type ml_statem() :: pid().
+-type ml_predict_statem() :: pid().
 
 %% API Functions
 
-%% @doc Start the ML state machine
--spec start_link(Backend :: backend()) -> {ok, ml_statem()} | {error, term()}.
+%% @doc Start the ML prediction state machine
+-spec start_link(Backend :: backend()) -> {ok, ml_predict_statem()} | {error, term()}.
 start_link(Backend) ->
     gen_statem:start_link(?MODULE, [Backend], []).
 
-%% @doc Start the ML state machine with name
--spec start_link(Name :: atom(), Backend :: backend()) -> {ok, ml_statem()} | {error, term()}.
+%% @doc Start the ML prediction state machine with name
+-spec start_link(Name :: atom(), Backend :: backend()) -> {ok, ml_predict_statem()} | {error, term()}.
 start_link(Name, Backend) ->
     gen_statem:start_link({local, Name}, ?MODULE, [Backend], []).
 
 %% @doc Stop the state machine
--spec stop(StateMachine :: ml_statem()) -> ok.
+-spec stop(StateMachine :: ml_predict_statem()) -> ok.
 stop(StateMachine) ->
     gen_statem:stop(StateMachine).
 
 %% @doc Load a model from file
--spec load_model(StateMachine :: ml_statem(), ModelPath :: string()) -> 
+-spec load_model(StateMachine :: ml_predict_statem(), ModelPath :: string()) -> 
     ok | {error, term()}.
 load_model(StateMachine, ModelPath) ->
     gen_statem:call(StateMachine, {load_model, ModelPath}).
 
+%% @doc Load a checkpoint from file
+-spec load_checkpoint(StateMachine :: ml_predict_statem(), CheckpointPath :: string()) -> 
+    ok | {error, term()}.
+load_checkpoint(StateMachine, CheckpointPath) ->
+    gen_statem:call(StateMachine, {load_checkpoint, CheckpointPath}).
+
+%% @doc Load checkpoint from binary message
+-spec load_checkpoint_from_message(StateMachine :: ml_predict_statem(), CheckpointData :: binary()) -> 
+    ok | {error, term()}.
+load_checkpoint_from_message(StateMachine, CheckpointData) ->
+    gen_statem:call(StateMachine, {load_checkpoint_from_message, CheckpointData}).
+
 %% @doc Run prediction
--spec predict(StateMachine :: ml_statem(), Inputs :: [reference()]) -> 
+-spec predict(StateMachine :: ml_predict_statem(), Inputs :: [reference()]) -> 
     {ok, [reference()]} | {error, term()}.
 predict(StateMachine, Inputs) ->
     gen_statem:call(StateMachine, {predict, Inputs}).
 
 %% @doc Get model information
--spec get_model_info(StateMachine :: ml_statem()) -> 
-    #{backend => backend(), loaded => boolean(), path => string() | undefined}.
+-spec get_model_info(StateMachine :: ml_predict_statem()) -> 
+    #{backend => backend(), loaded => boolean(), path => string() | undefined,
+      predicting => boolean(), checkpoint_path => string() | undefined}.
 get_model_info(StateMachine) ->
     gen_statem:call(StateMachine, get_model_info).
 
 %% @doc Create a tensor with the model's backend
--spec create_tensor(StateMachine :: ml_statem(), Shape :: [integer()]) -> 
+-spec create_tensor(StateMachine :: ml_predict_statem(), Shape :: [integer()]) -> 
     {ok, reference()} | {error, term()}.
 create_tensor(StateMachine, Shape) ->
     gen_statem:call(StateMachine, {create_tensor, Shape}).
 
 %% @doc Create a tensor from data
--spec create_tensor_from_data(StateMachine :: ml_statem(), Data :: [number()], Shape :: [integer()]) -> 
+-spec create_tensor_from_data(StateMachine :: ml_predict_statem(), Data :: [number()], Shape :: [integer()]) -> 
     {ok, reference()} | {error, term()}.
 create_tensor_from_data(StateMachine, Data, Shape) ->
     gen_statem:call(StateMachine, {create_tensor_from_data, Data, Shape}).
@@ -120,14 +137,57 @@ idle({call, From}, {load_model, ModelPath}, Data = #data{model_ref = ModelRef}) 
             {keep_state, NewData, [{reply, From, {error, Reason}}]}
     end;
 
+idle({call, From}, {load_checkpoint, CheckpointPath}, Data = #data{model_ref = ModelRef, backend = Backend}) ->
+    case Backend of
+        torch ->
+            case synapnif:torch_load_checkpoint(ModelRef, CheckpointPath) of
+                ok ->
+                    NewData = Data#data{
+                        checkpoint_path = CheckpointPath,
+                        model_loaded = true,
+                        last_error = undefined
+                    },
+                    {next_state, ready, NewData, [{reply, From, ok}]};
+                {error, Reason} ->
+                    NewData = Data#data{last_error = Reason},
+                    {keep_state, NewData, [{reply, From, {error, Reason}}]}
+            end;
+        onnx ->
+            % ONNX doesn't support checkpoint loading
+            {keep_state, Data, [{reply, From, {error, checkpoint_not_supported_for_onnx}}]}
+    end;
+
+idle({call, From}, {load_checkpoint_from_message, CheckpointData}, Data = #data{model_ref = ModelRef, backend = Backend}) ->
+    case Backend of
+        torch ->
+            case synapnif:torch_load_checkpoint_from_binary(ModelRef, CheckpointData) of
+                ok ->
+                    NewData = Data#data{
+                        model_loaded = true,
+                        last_error = undefined
+                    },
+                    {next_state, ready, NewData, [{reply, From, ok}]};
+                {error, Reason} ->
+                    NewData = Data#data{last_error = Reason},
+                    {keep_state, NewData, [{reply, From, {error, Reason}}]}
+            end;
+        onnx ->
+            % ONNX doesn't support checkpoint loading
+            {keep_state, Data, [{reply, From, {error, checkpoint_not_supported_for_onnx}}]}
+    end;
+
 idle({call, From}, {predict, _Inputs}, Data) ->
     {keep_state, Data, [{reply, From, {error, model_not_loaded}}]};
 
-idle({call, From}, get_model_info, Data = #data{backend = Backend, model_loaded = Loaded, model_path = Path}) ->
+idle({call, From}, get_model_info, Data = #data{backend = Backend, model_loaded = Loaded, 
+                                                model_path = Path, prediction_in_progress = Predicting,
+                                                checkpoint_path = CheckpointPath}) ->
     Info = #{
         backend => Backend,
         loaded => Loaded,
-        path => Path
+        path => Path,
+        predicting => Predicting,
+        checkpoint_path => CheckpointPath
     },
     {keep_state, Data, [{reply, From, Info}]};
 
@@ -153,11 +213,13 @@ loading({call, From}, {load_model, _ModelPath}, Data) ->
 loading({call, From}, {predict, _Inputs}, Data) ->
     {keep_state, Data, [{reply, From, {error, model_loading}}]};
 
-loading({call, From}, get_model_info, Data = #data{backend = Backend}) ->
+loading({call, From}, get_model_info, Data = #data{backend = Backend, prediction_in_progress = Predicting}) ->
     Info = #{
         backend => Backend,
         loaded => false,
-        path => undefined
+        path => undefined,
+        predicting => Predicting,
+        checkpoint_path => undefined
     },
     {keep_state, Data, [{reply, From, Info}]};
 
@@ -190,6 +252,39 @@ ready({call, From}, {load_model, ModelPath}, Data = #data{model_ref = ModelRef})
             {keep_state, NewData, [{reply, From, {error, Reason}}]}
     end;
 
+ready({call, From}, {load_checkpoint, CheckpointPath}, Data = #data{model_ref = ModelRef, backend = Backend}) ->
+    case Backend of
+        torch ->
+            case synapnif:torch_load_checkpoint(ModelRef, CheckpointPath) of
+                ok ->
+                    NewData = Data#data{
+                        checkpoint_path = CheckpointPath,
+                        last_error = undefined
+                    },
+                    {keep_state, NewData, [{reply, From, ok}]};
+                {error, Reason} ->
+                    NewData = Data#data{last_error = Reason},
+                    {keep_state, NewData, [{reply, From, {error, Reason}}]}
+            end;
+        onnx ->
+            {keep_state, Data, [{reply, From, {error, checkpoint_not_supported_for_onnx}}]}
+    end;
+
+ready({call, From}, {load_checkpoint_from_message, CheckpointData}, Data = #data{model_ref = ModelRef, backend = Backend}) ->
+    case Backend of
+        torch ->
+            case synapnif:torch_load_checkpoint_from_binary(ModelRef, CheckpointData) of
+                ok ->
+                    NewData = Data#data{last_error = undefined},
+                    {keep_state, NewData, [{reply, From, ok}]};
+                {error, Reason} ->
+                    NewData = Data#data{last_error = Reason},
+                    {keep_state, NewData, [{reply, From, {error, Reason}}]}
+            end;
+        onnx ->
+            {keep_state, Data, [{reply, From, {error, checkpoint_not_supported_for_onnx}}]}
+    end;
+
 ready({call, From}, {predict, Inputs}, Data = #data{model_ref = ModelRef}) ->
     case synapnif:predict(ModelRef, Inputs) of
         {ok, Outputs} ->
@@ -199,11 +294,15 @@ ready({call, From}, {predict, Inputs}, Data = #data{model_ref = ModelRef}) ->
             {keep_state, NewData, [{reply, From, {error, Reason}}]}
     end;
 
-ready({call, From}, get_model_info, Data = #data{backend = Backend, model_loaded = Loaded, model_path = Path}) ->
+ready({call, From}, get_model_info, Data = #data{backend = Backend, model_loaded = Loaded, 
+                                                 model_path = Path, prediction_in_progress = Predicting,
+                                                 checkpoint_path = CheckpointPath}) ->
     Info = #{
         backend => Backend,
         loaded => Loaded,
-        path => Path
+        path => Path,
+        predicting => Predicting,
+        checkpoint_path => CheckpointPath
     },
     {keep_state, Data, [{reply, From, Info}]};
 
@@ -229,11 +328,18 @@ predicting({call, From}, {predict, _Inputs}, Data) ->
 predicting({call, From}, {load_model, _ModelPath}, Data) ->
     {keep_state, Data, [{reply, From, {error, prediction_in_progress}}]};
 
-predicting({call, From}, get_model_info, Data = #data{backend = Backend, model_loaded = Loaded, model_path = Path}) ->
+predicting({call, From}, {load_checkpoint, _CheckpointPath}, Data) ->
+    {keep_state, Data, [{reply, From, {error, prediction_in_progress}}]};
+
+predicting({call, From}, get_model_info, Data = #data{backend = Backend, model_loaded = Loaded, 
+                                                      model_path = Path, prediction_in_progress = Predicting,
+                                                      checkpoint_path = CheckpointPath}) ->
     Info = #{
         backend => Backend,
         loaded => Loaded,
-        path => Path
+        path => Path,
+        predicting => Predicting,
+        checkpoint_path => CheckpointPath
     },
     {keep_state, Data, [{reply, From, Info}]};
 

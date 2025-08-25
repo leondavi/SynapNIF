@@ -138,15 +138,26 @@ get_torch_version() ->
 %% @doc Load the NIF library
 %%--------------------------------------------------------------------
 init() ->
-    SoName = case code:priv_dir(?MODULE) of
+    io:format("[DEBUG] synap_torch_nif init() called~n"),
+    SoName = case code:priv_dir(synapnif) of
         {error, bad_name} ->
+            io:format("[DEBUG] priv_dir failed, trying fallback~n"),
             case filelib:is_dir(filename:join(["..", priv])) of
                 true ->
-                    filename:join(["..", priv, "synap_torch_nif"]);
+                    Path = filename:join(["..", priv, "synap_torch_nif"]),
+                    io:format("[DEBUG] Using fallback path: ~p~n", [Path]),
+                    Path;
                 _ ->
-                    filename:join([priv, "synap_torch_nif"])
+                    Path = filename:join([priv, "synap_torch_nif"]),
+                    io:format("[DEBUG] Using local path: ~p~n", [Path]),
+                    Path
             end;
         Dir ->
-            filename:join(Dir, "synap_torch_nif")
+            Path = filename:join(Dir, "synap_torch_nif"),
+            io:format("[DEBUG] Using priv_dir path: ~p~n", [Path]),
+            Path
     end,
-    erlang:load_nif(SoName, 0).
+    io:format("[DEBUG] Attempting to load NIF: ~p~n", [SoName]),
+    Result = erlang:load_nif(SoName, 0),
+    io:format("[DEBUG] NIF load result: ~p~n", [Result]),
+    Result.

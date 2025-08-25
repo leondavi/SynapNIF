@@ -6,7 +6,7 @@ run() ->
     io:format("=== Simple PyTorch Example ===~n"),
     
     %% Create a PyTorch model state machine
-    {ok, StateMachine} = ml_statem:start_link(torch),
+    {ok, StateMachine} = ml_predict_statem:start_link(torch),
     io:format("Created PyTorch model state machine~n"),
     
     %% Create some test tensors
@@ -36,13 +36,13 @@ run() ->
     io:format("Random tensor data: ~p~n", [RandData]),
     
     %% Get model info (should show not loaded)
-    Info = ml_statem:get_model_info(StateMachine),
+    Info = ml_predict_statem:get_model_info(StateMachine),
     io:format("Model info: ~p~n", [Info]),
     
     %% Note: To actually load and run a model, you would need a .pt file:
-    %% ok = ml_statem:load_model(StateMachine, "path/to/your/model.pt"),
-    %% {ok, Outputs} = ml_statem:predict(StateMachine, [Tensor1]),
+    %% ok = ml_predict_statem:load_model(StateMachine, "path/to/your/model.pt"),
+    %% {ok, Outputs} = ml_predict_statem:predict(StateMachine, [Tensor1]),
     
     %% Clean up
-    ml_statem:stop(StateMachine),
+    ml_predict_statem:stop(StateMachine),
     io:format("PyTorch example completed successfully!~n").

@@ -6,7 +6,7 @@ run() ->
     io:format("=== Simple ONNX Example ===~n"),
     
     %% Create an ONNX model state machine
-    {ok, StateMachine} = ml_statem:start_link(onnx),
+    {ok, StateMachine} = ml_predict_statem:start_link(onnx),
     io:format("Created ONNX model state machine~n"),
     
     %% Create some test tensors
@@ -36,13 +36,13 @@ run() ->
     io:format("Random tensor data: ~p~n", [RandData]),
     
     %% Get model info (should show not loaded)
-    Info = ml_statem:get_model_info(StateMachine),
+    Info = ml_predict_statem:get_model_info(StateMachine),
     io:format("Model info: ~p~n", [Info]),
     
     %% Note: To actually load and run a model, you would need an .onnx file:
-    %% ok = ml_statem:load_model(StateMachine, "path/to/your/model.onnx"),
-    %% {ok, Outputs} = ml_statem:predict(StateMachine, [Tensor1]),
+    %% ok = ml_predict_statem:load_model(StateMachine, "path/to/your/model.onnx"),
+    %% {ok, Outputs} = ml_predict_statem:predict(StateMachine, [Tensor1]),
     
     %% Clean up
-    ml_statem:stop(StateMachine),
+    ml_predict_statem:stop(StateMachine),
     io:format("ONNX example completed successfully!~n").
