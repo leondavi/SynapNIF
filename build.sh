@@ -17,55 +17,34 @@ if ! command -v rebar3 &> /dev/null; then
 fi
 
 # Check if we have the required dependencies
-if [ ! -d "build/libtorch" ] && [ ! -d "build/onnxruntime" ]; then
-    echo "Error: Neither PyTorch nor ONNX Runtime found."
-    echo "Please run setup_torch.sh and/or setup_onnx.sh first."
+if [ ! -d "_build/deps/libtorch" ]; then
+    echo "Error: PyTorch LibTorch not found in _build/deps/libtorch."
+    echo "Please run the setup script or download LibTorch first."
     exit 1
 fi
 
-# Set environment variables if libraries exist
-export CXXFLAGS="-std=c++17 -fPIC -O2 -Wall -Wextra -Iinclude"
-export LDFLAGS="-shared"
+echo "Found LibTorch in: _build/deps/libtorch"
 
-if [ -d "build/libtorch" ]; then
-    export TORCH_ROOT="$(pwd)/build/libtorch"
-    echo "TORCH_ROOT set to: $TORCH_ROOT"
-    export CXXFLAGS="$CXXFLAGS -DHAVE_TORCH -I\"$TORCH_ROOT/include\" -I\"$TORCH_ROOT/include/torch/csrc/api/include\""
-    export LDFLAGS="$LDFLAGS -L\"$TORCH_ROOT/lib\" -ltorch -ltorch_cpu -lc10"
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        export LDFLAGS="$LDFLAGS -Wl,-rpath,\"$TORCH_ROOT/lib\""
-    else
-        export LDFLAGS="$LDFLAGS -Wl,-rpath=\"$TORCH_ROOT/lib\""
-    fi
+# Check for OpenMP library and copy if needed
+if [ ! -f "_build/deps/libtorch/lib/libomp.dylib" ] && [ -f "/opt/homebrew/Cellar/libomp/20.1.8/lib/libomp.dylib" ]; then
+    echo "Copying OpenMP library to LibTorch directory..."
+    cp "/opt/homebrew/Cellar/libomp/20.1.8/lib/libomp.dylib" "_build/deps/libtorch/lib/"
 fi
-
-if [ -d "build/onnxruntime" ]; then
-    export ONNX_ROOT="$(pwd)/build/onnxruntime"
-    echo "ONNX_ROOT set to: $ONNX_ROOT"
-    export CXXFLAGS="$CXXFLAGS -DHAVE_ONNX -I\"$ONNX_ROOT/include\""
-    export LDFLAGS="$LDFLAGS -L\"$ONNX_ROOT/lib\" -lonnxruntime"
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        export LDFLAGS="$LDFLAGS -Wl,-rpath,\"$ONNX_ROOT/lib\""
-    else
-        export LDFLAGS="$LDFLAGS -Wl,-rpath=\"$ONNX_ROOT/lib\""
-    fi
-fi
-
-echo "CXXFLAGS: $CXXFLAGS"
-echo "LDFLAGS: $LDFLAGS"
 
 # Clean previous build
 echo "Cleaning previous build..."
 rebar3 clean
 
-# Compile the project
+# Compile the project with proper flags
 echo "Compiling with rebar3..."
-rebar3 compile
+CXXFLAGS="-DUSE_PYTORCH" rebar3 compile
 
 echo "Build complete!"
-echo "NIF library created in: _build/default/lib/synapnif/priv/synapnif.so"
 
-# Copy to priv directory for convenience
-mkdir -p priv
-cp _build/default/lib/synapnif/priv/synapnif.so priv/
-echo "NIF library copied to: priv/synapnif.so"
+# Test if NIF can load
+echo "Testing NIF loading..."
+if erl -pa _build/default/lib/*/ebin -eval "synap_torch_nif:get_torch_version(), init:stop()." -noshell >/dev/null 2>&1; then
+    echo "✓ PyTorch NIF loaded successfully"
+else
+    echo "✗ PyTorch NIF failed to load"
+fi
