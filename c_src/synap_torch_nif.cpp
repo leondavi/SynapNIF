@@ -295,11 +295,11 @@ extern "C" {
             ERL_NIF_TERM shape_head, shape_tail = shape_list;
             
             while (enif_get_list_cell(env, shape_tail, &shape_head, &shape_tail)) {
-                int64_t dim;
-                if (!enif_get_int64(env, shape_head, &dim) || dim <= 0) {
+                long dim;
+                if (!enif_get_long(env, shape_head, &dim) || dim <= 0) {
                     return make_error(env, "Invalid shape dimension");
                 }
-                shape.push_back(dim);
+                shape.push_back(static_cast<int64_t>(dim));
             }
             
             if (shape.empty()) {
