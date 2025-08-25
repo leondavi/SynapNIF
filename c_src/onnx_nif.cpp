@@ -1,4 +1,6 @@
 #include "onnx_nif.h"
+
+#ifdef HAVE_ONNX
 #include <iostream>
 
 // ONNXModel Implementation
@@ -395,3 +397,42 @@ ERL_NIF_TERM onnx_tensor_dtype_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM 
     
     return make_ok(env, enif_make_atom(env, dtype_str));
 }
+
+#else  // !HAVE_ONNX
+
+// Stub implementations when ONNX is not available
+ONNXModel::ONNXModel() : loaded(false) {}
+bool ONNXModel::load_model(const std::string& path) { return false; }
+bool ONNXModel::predict(const std::vector<void*>& inputs, std::vector<void*>& outputs) { return false; }
+
+ONNXTensor::ONNXTensor() : tensor(nullptr), element_type(ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT), element_size(sizeof(float)) {}
+ONNXTensor::ONNXTensor(const std::vector<int64_t>& shape, ONNXTensorElementDataType dtype) 
+    : tensor(nullptr), shape(shape), element_type(dtype), element_size(sizeof(float)) {}
+void* ONNXTensor::get_data() { return nullptr; }
+const void* ONNXTensor::get_data() const { return nullptr; }
+std::vector<int64_t> ONNXTensor::get_shape() const { return shape; }
+size_t ONNXTensor::get_size() const { 
+    size_t size = 1;
+    for (int64_t dim : shape) size *= dim;
+    return size;
+}
+bool ONNXTensor::from_data(const void* data, const std::vector<int64_t>& shape, ONNXTensorElementDataType dtype) { return false; }
+
+// Stub NIF functions
+ERL_NIF_TERM onnx_create_tensor_from_list_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+    return make_error(env, "ONNX support not compiled");
+}
+
+ERL_NIF_TERM onnx_tensor_to_list_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+    return make_error(env, "ONNX support not compiled");
+}
+
+ERL_NIF_TERM onnx_tensor_shape_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+    return make_error(env, "ONNX support not compiled");
+}
+
+ERL_NIF_TERM onnx_tensor_dtype_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+    return make_error(env, "ONNX support not compiled");
+}
+
+#endif  // HAVE_ONNX

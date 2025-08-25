@@ -1,125 +1,181 @@
+%%%-------------------------------------------------------------------
+%%% @doc
+%%% SynapNIF Main Module
+%%% 
+%%% This module provides a unified interface to both PyTorch and ONNX NIFs.
+%%% It acts as a convenience wrapper around synap_torch_nif and synap_onnx_nif.
+%%% 
+%%% Based on nifinity guide patterns for robust NIF integration.
+%%%
+%%% @end
+%%%-------------------------------------------------------------------
 -module(synapnif).
 
 -export([
-    % Model management
-    create_model/1,
+    % Unified model management
     load_model/2,
+    unload_model/1,
+    get_model_info/1,
     predict/2,
     
-    % Tensor management
+    % Tensor operations (PyTorch)
     create_tensor/2,
+    tensor_shape/1,
+    tensor_data/1,
     
-    % PyTorch specific functions
-    torch_create_tensor_from_list/2,
-    torch_tensor_to_list/1,
-    torch_tensor_shape/1,
-    torch_tensor_dtype/1,
+    % Backend-specific access
+    torch_nif/0,
+    onnx_nif/0,
     
-    % ONNX specific functions
-    onnx_create_tensor_from_list/2,
-    onnx_tensor_to_list/1,
-    onnx_tensor_shape/1,
-    onnx_tensor_dtype/1
+    % Testing and utilities
+    test_all/0,
+    get_backend_versions/0
 ]).
 
--on_load(init/0).
+%%%===================================================================
+%%% API functions
+%%%===================================================================
 
-%% @doc Initialize the NIF library
-init() ->
-    SoName = case code:priv_dir(?MODULE) of
-        {error, bad_name} ->
-            case filelib:is_dir(filename:join(["..", priv])) of
-                true ->
-                    filename:join(["..", priv, ?MODULE]);
-                _ ->
-                    filename:join([priv, ?MODULE])
-            end;
-        Dir ->
-            filename:join(Dir, ?MODULE)
+%%--------------------------------------------------------------------
+%% @doc Load a model from file using specified backend
+%% @spec load_model(Backend :: torch | onnx, ModelPath :: binary()) -> 
+%%       {ok, ModelRef :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec load_model(torch | onnx, binary()) -> {ok, reference()} | {error, binary()}.
+load_model(torch, ModelPath) ->
+    synap_torch_nif:load_model(ModelPath);
+load_model(onnx, ModelPath) ->
+    synap_onnx_nif:load_model(ModelPath);
+load_model(Backend, _ModelPath) ->
+    {error, <<"Invalid backend: ", (atom_to_binary(Backend))/binary>>}.
+
+%%--------------------------------------------------------------------
+%% @doc Unload a model (backend agnostic)
+%% @spec unload_model(ModelRef :: reference()) -> 
+%%       ok | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec unload_model(reference()) -> ok | {error, binary()}.
+unload_model(ModelRef) ->
+    % Try both backends - one will succeed, other will fail gracefully
+    case synap_torch_nif:unload_model(ModelRef) of
+        ok -> ok;
+        {error, _} ->
+            synap_onnx_nif:unload_model(ModelRef)
+    end.
+
+%%--------------------------------------------------------------------
+%% @doc Get model information (backend agnostic)  
+%% @spec get_model_info(ModelRef :: reference()) -> 
+%%       {ok, #{}} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec get_model_info(reference()) -> {ok, map()} | {error, binary()}.
+get_model_info(ModelRef) ->
+    % Try both backends
+    case synap_torch_nif:get_model_info(ModelRef) of
+        {ok, Info} -> {ok, Info};
+        {error, _} ->
+            synap_onnx_nif:get_model_info(ModelRef)
+    end.
+
+%%--------------------------------------------------------------------
+%% @doc Make prediction with model and input data (backend agnostic)
+%% @spec predict(ModelRef :: reference(), InputData :: list()) -> 
+%%       {ok, OutputData :: list()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec predict(reference(), list()) -> {ok, list()} | {error, binary()}.
+predict(ModelRef, InputData) ->
+    % Try both backends
+    case synap_torch_nif:predict(ModelRef, InputData) of
+        {ok, Output} -> {ok, Output};
+        {error, _} ->
+            synap_onnx_nif:predict(ModelRef, InputData)
+    end.
+
+%%--------------------------------------------------------------------
+%% @doc Create a tensor (PyTorch backend)
+%% @spec create_tensor(Data :: list(), Shape :: list()) -> 
+%%       {ok, TensorRef :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec create_tensor(list(), list()) -> {ok, reference()} | {error, binary()}.
+create_tensor(Data, Shape) ->
+    synap_torch_nif:create_tensor(Data, Shape).
+
+%%--------------------------------------------------------------------
+%% @doc Get tensor shape (PyTorch backend)
+%% @spec tensor_shape(TensorRef :: reference()) -> 
+%%       {ok, Shape :: list()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec tensor_shape(reference()) -> {ok, list()} | {error, binary()}.
+tensor_shape(TensorRef) ->
+    synap_torch_nif:tensor_shape(TensorRef).
+
+%%--------------------------------------------------------------------
+%% @doc Get tensor data (PyTorch backend)
+%% @spec tensor_data(TensorRef :: reference()) -> 
+%%       {ok, Data :: list()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec tensor_data(reference()) -> {ok, list()} | {error, binary()}.
+tensor_data(TensorRef) ->
+    synap_torch_nif:tensor_data(TensorRef).
+
+%%--------------------------------------------------------------------
+%% @doc Get reference to PyTorch NIF module
+%%--------------------------------------------------------------------
+-spec torch_nif() -> module().
+torch_nif() ->
+    synap_torch_nif.
+
+%%--------------------------------------------------------------------
+%% @doc Get reference to ONNX NIF module
+%%--------------------------------------------------------------------
+-spec onnx_nif() -> module().
+onnx_nif() ->
+    synap_onnx_nif.
+
+%%--------------------------------------------------------------------
+%% @doc Test all NIF functionality
+%%--------------------------------------------------------------------
+-spec test_all() -> ok.
+test_all() ->
+    io:format("Testing SynapNIF unified interface...~n"),
+    
+    % Test PyTorch NIF
+    io:format("Testing PyTorch NIF:~n"),
+    case synap_torch_nif:test_torch() of
+        {ok, TorchMsg} ->
+            io:format("  ✓ PyTorch: ~s~n", [TorchMsg]);
+        {error, TorchError} ->
+            io:format("  ✗ PyTorch: ~s~n", [TorchError])
     end,
-    erlang:load_nif(SoName, 0).
+    
+    % Test ONNX NIF
+    io:format("Testing ONNX NIF:~n"),
+    case synap_onnx_nif:test_onnx() of
+        {ok, OnnxMsg} ->
+            io:format("  ✓ ONNX: ~s~n", [OnnxMsg]);
+        {error, OnnxError} ->
+            io:format("  ✗ ONNX: ~s~n", [OnnxError])
+    end,
+    
+    io:format("SynapNIF test completed!~n"),
+    ok.
 
-%% @doc Create a new ML model instance
-%% @param Backend - torch | onnx
--spec create_model(Backend :: torch | onnx) -> {ok, Model :: reference()} | {error, Reason :: string()}.
-create_model(_Backend) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% @doc Load a model from file
-%% @param Model - Model reference from create_model/1
-%% @param Path - Path to the model file
--spec load_model(Model :: reference(), Path :: string()) -> ok | {error, Reason :: string()}.
-load_model(_Model, _Path) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% @doc Run prediction with the model
-%% @param Model - Model reference
-%% @param Inputs - List of tensor references
--spec predict(Model :: reference(), Inputs :: [reference()]) -> 
-    {ok, Outputs :: [reference()]} | {error, Reason :: string()}.
-predict(_Model, _Inputs) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% @doc Create a new tensor with given shape
-%% @param Backend - torch | onnx
-%% @param Shape - List of dimensions
--spec create_tensor(Backend :: torch | onnx, Shape :: [integer()]) -> 
-    {ok, Tensor :: reference()} | {error, Reason :: string()}.
-create_tensor(_Backend, _Shape) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% PyTorch specific functions
-
-%% @doc Create a PyTorch tensor from list of values
-%% @param Data - Flat list of numbers
-%% @param Shape - List of dimensions
--spec torch_create_tensor_from_list(Data :: [number()], Shape :: [integer()]) -> 
-    {ok, Tensor :: reference()} | {error, Reason :: string()}.
-torch_create_tensor_from_list(_Data, _Shape) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% @doc Convert PyTorch tensor to list
--spec torch_tensor_to_list(Tensor :: reference()) -> 
-    {ok, Data :: [number()]} | {error, Reason :: string()}.
-torch_tensor_to_list(_Tensor) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% @doc Get PyTorch tensor shape
--spec torch_tensor_shape(Tensor :: reference()) -> 
-    {ok, Shape :: [integer()]} | {error, Reason :: string()}.
-torch_tensor_shape(_Tensor) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% @doc Get PyTorch tensor data type
--spec torch_tensor_dtype(Tensor :: reference()) -> 
-    {ok, DataType :: atom()} | {error, Reason :: string()}.
-torch_tensor_dtype(_Tensor) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% ONNX specific functions
-
-%% @doc Create an ONNX tensor from list of values
-%% @param Data - Flat list of numbers
-%% @param Shape - List of dimensions
--spec onnx_create_tensor_from_list(Data :: [number()], Shape :: [integer()]) -> 
-    {ok, Tensor :: reference()} | {error, Reason :: string()}.
-onnx_create_tensor_from_list(_Data, _Shape) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% @doc Convert ONNX tensor to list
--spec onnx_tensor_to_list(Tensor :: reference()) -> 
-    {ok, Data :: [number()]} | {error, Reason :: string()}.
-onnx_tensor_to_list(_Tensor) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% @doc Get ONNX tensor shape
--spec onnx_tensor_shape(Tensor :: reference()) -> 
-    {ok, Shape :: [integer()]} | {error, Reason :: string()}.
-onnx_tensor_shape(_Tensor) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
-
-%% @doc Get ONNX tensor data type
--spec onnx_tensor_dtype(Tensor :: reference()) -> 
-    {ok, DataType :: atom()} | {error, Reason :: string()}.
-onnx_tensor_dtype(_Tensor) ->
-    erlang:nif_error({nif_not_loaded, ?MODULE}).
+%%--------------------------------------------------------------------
+%% @doc Get versions of all backends
+%%--------------------------------------------------------------------
+-spec get_backend_versions() -> map().
+get_backend_versions() ->
+    TorchVersion = case synap_torch_nif:get_torch_version() of
+        {ok, TorchVer} -> TorchVer;
+        {error, TorchErr} -> TorchErr
+    end,
+    
+    OnnxVersion = case synap_onnx_nif:get_onnx_version() of
+        {ok, OnnxVer} -> OnnxVer;
+        {error, OnnxErr} -> OnnxErr
+    end,
+    
+    #{
+        torch => TorchVersion,
+        onnx => OnnxVersion
+    }.
