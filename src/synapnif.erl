@@ -23,6 +23,14 @@
     tensor_shape/1,
     tensor_data/1,
     
+    % PyTorch training operations
+    torch_train/5,
+    torch_save_checkpoint/2,
+    torch_load_checkpoint/2,
+    torch_load_checkpoint_from_binary/2,
+    torch_create_tensor_from_list/2,
+    torch_set_training_mode/2,
+    
     % Backend-specific access
     torch_nif/0,
     onnx_nif/0,
@@ -179,3 +187,46 @@ get_backend_versions() ->
         torch => TorchVersion,
         onnx => OnnxVersion
     }.
+
+%%--------------------------------------------------------------------
+%% @doc Train PyTorch model
+%%--------------------------------------------------------------------
+-spec torch_train(reference(), term(), term(), float(), non_neg_integer()) -> 
+    {ok, float()} | {error, string()}.
+torch_train(ModelRef, Inputs, Targets, LearningRate, Epochs) ->
+    synap_torch_nif:train(ModelRef, Inputs, Targets, LearningRate, Epochs).
+
+%%--------------------------------------------------------------------
+%% @doc Set training mode for PyTorch model
+%%--------------------------------------------------------------------
+-spec torch_set_training_mode(reference(), boolean()) -> ok | {error, string()}.
+torch_set_training_mode(ModelRef, Training) ->
+    synap_torch_nif:set_training_mode(ModelRef, Training).
+
+%%--------------------------------------------------------------------
+%% @doc Save PyTorch model checkpoint to file
+%%--------------------------------------------------------------------
+-spec torch_save_checkpoint(reference(), string()) -> ok | {error, string()}.
+torch_save_checkpoint(ModelRef, FilePath) ->
+    synap_torch_nif:save_checkpoint(ModelRef, FilePath).
+
+%%--------------------------------------------------------------------
+%% @doc Load PyTorch model checkpoint from file
+%%--------------------------------------------------------------------
+-spec torch_load_checkpoint(reference(), string()) -> ok | {error, string()}.
+torch_load_checkpoint(ModelRef, FilePath) ->
+    synap_torch_nif:load_checkpoint(ModelRef, FilePath).
+
+%%--------------------------------------------------------------------
+%% @doc Load PyTorch model checkpoint from binary
+%%--------------------------------------------------------------------
+-spec torch_load_checkpoint_from_binary(reference(), binary()) -> ok | {error, string()}.
+torch_load_checkpoint_from_binary(ModelRef, CheckpointBinary) ->
+    synap_torch_nif:load_checkpoint_from_binary(ModelRef, CheckpointBinary).
+
+%%--------------------------------------------------------------------
+%% @doc Create PyTorch tensor from list
+%%--------------------------------------------------------------------
+-spec torch_create_tensor_from_list(list(), list()) -> {ok, reference()} | {error, string()}.
+torch_create_tensor_from_list(Data, Shape) ->
+    synap_torch_nif:create_tensor_from_list(Data, Shape).

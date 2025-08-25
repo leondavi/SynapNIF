@@ -23,12 +23,20 @@
     
     % Tensor operations
     create_tensor/2,
+    create_tensor_from_list/2,
     tensor_shape/1,
     tensor_data/1,
     
     % Inference
     forward/2,
     predict/2,
+    
+    % Training operations
+    train/5,
+    set_training_mode/2,
+    save_checkpoint/2,
+    load_checkpoint/2,
+    load_checkpoint_from_binary/2,
     
     % Utilities
     test_torch/0,
@@ -76,6 +84,15 @@ get_model_info(_ModelRef) ->
 %%--------------------------------------------------------------------
 -spec create_tensor(list(), list()) -> {ok, reference()} | {error, binary()}.
 create_tensor(_Data, _Shape) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Create a tensor from a list of data with specified shape
+%% @spec create_tensor_from_list(Data :: list(), Shape :: list()) -> 
+%%       {ok, TensorRef :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec create_tensor_from_list(list(), list()) -> {ok, reference()} | {error, binary()}.
+create_tensor_from_list(_Data, _Shape) ->
     erlang:nif_error("NIF library not loaded").
 
 %%--------------------------------------------------------------------
@@ -128,6 +145,52 @@ test_torch() ->
 %%--------------------------------------------------------------------
 -spec get_torch_version() -> {ok, binary()} | {error, binary()}.
 get_torch_version() ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Train a model with training data and targets
+%% @spec train(ModelRef :: reference(), Inputs :: term(), 
+%%             Targets :: term(), LearningRate :: float(), 
+%%             Epochs :: non_neg_integer()) -> {ok, float()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec train(reference(), term(), term(), float(), non_neg_integer()) -> {ok, float()} | {error, binary()}.
+train(_ModelRef, _Inputs, _Targets, _LearningRate, _Epochs) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Set training mode for the model
+%% @spec set_training_mode(ModelRef :: reference(), IsTraining :: boolean()) -> 
+%%       ok | {error, binary()}
+%%--------------------------------------------------------------------
+-spec set_training_mode(reference(), boolean()) -> ok | {error, binary()}.
+set_training_mode(_ModelRef, _IsTraining) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Save model checkpoint to file
+%% @spec save_checkpoint(ModelRef :: reference(), CheckpointPath :: string()) -> 
+%%       ok | {error, binary()}
+%%--------------------------------------------------------------------
+-spec save_checkpoint(reference(), string()) -> ok | {error, binary()}.
+save_checkpoint(_ModelRef, _CheckpointPath) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Load model checkpoint from file
+%% @spec load_checkpoint(ModelRef :: reference(), CheckpointPath :: string()) -> 
+%%       ok | {error, binary()}
+%%--------------------------------------------------------------------
+-spec load_checkpoint(reference(), string()) -> ok | {error, binary()}.
+load_checkpoint(_ModelRef, _CheckpointPath) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Load model checkpoint from binary data
+%% @spec load_checkpoint_from_binary(ModelRef :: reference(), CheckpointData :: binary()) -> 
+%%       ok | {error, binary()}
+%%--------------------------------------------------------------------
+-spec load_checkpoint_from_binary(reference(), binary()) -> ok | {error, binary()}.
+load_checkpoint_from_binary(_ModelRef, _CheckpointData) ->
     erlang:nif_error("NIF library not loaded").
 
 %%%===================================================================
