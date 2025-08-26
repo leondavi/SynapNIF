@@ -26,6 +26,10 @@
     create_tensor_async/2,
     tensor_shape/1,
     tensor_data/1,
+    tensor_add/2,
+    tensor_mul/2,
+    tensor_div/2,
+    tensor_sub/2,
     
     % PyTorch training operations
     torch_train/5,
@@ -35,6 +39,48 @@
     torch_load_checkpoint_from_binary/2,
     torch_create_tensor_from_list/2,
     torch_set_training_mode/2,
+    
+    % Reinforcement Learning
+    dqn_forward/2,
+    dqn_forward_async/2,
+    epsilon_greedy_action/2,
+    dqn_train_step/4,
+    dqn_train_step_async/4,
+    actor_critic_forward/2,
+    actor_critic_forward_async/2,
+    ppo_train_step/3,
+    ppo_train_step_async/3,
+    create_replay_buffer/1,
+    add_experience/6,
+    sample_batch/2,
+    sample_batch_async/2,
+    
+    % Transformer operations
+    multi_head_attention/4,
+    multi_head_attention_async/4,
+    add_positional_encoding/3,
+    bert_forward/4,
+    bert_forward_async/4,
+    gpt_forward/2,
+    gpt_forward_async/2,
+    gpt_generate/5,
+    gpt_generate_async/5,
+    layer_norm/2,
+    
+    % Advanced tensor operations
+    concat_tensors/2,
+    expand_tensor/2,
+    select_tensor/3,
+    relu/1,
+    sigmoid/1,
+    tanh/1,
+    softmax/1,
+    
+    % Neural network operations
+    conv2d/4,
+    batch_norm/5,
+    linear/3,
+    dropout/2,
     
     % Backend-specific access
     torch_nif/0,
@@ -358,3 +404,218 @@ torch_train_async(ModelRef, InputTensor, TargetTensor, LearningRate, Epochs) ->
         Error ->
             Error
     end.
+
+%%--------------------------------------------------------------------
+%% @doc Tensor operations - direct passthrough to PyTorch
+%%--------------------------------------------------------------------
+-spec tensor_add(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+tensor_add(TensorA, TensorB) ->
+    synap_torch_nif:tensor_add(TensorA, TensorB).
+
+-spec tensor_mul(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+tensor_mul(TensorA, TensorB) ->
+    synap_torch_nif:tensor_mul(TensorA, TensorB).
+
+-spec tensor_div(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+tensor_div(TensorA, TensorB) ->
+    synap_torch_nif:tensor_div(TensorA, TensorB).
+
+-spec tensor_sub(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+tensor_sub(TensorA, TensorB) ->
+    synap_torch_nif:tensor_sub(TensorA, TensorB).
+
+%%--------------------------------------------------------------------
+%% @doc Activation functions - direct passthrough to PyTorch
+%%--------------------------------------------------------------------
+-spec relu(reference()) -> {ok, reference()} | {error, binary()}.
+relu(Tensor) ->
+    synap_torch_nif:relu(Tensor).
+
+-spec sigmoid(reference()) -> {ok, reference()} | {error, binary()}.
+sigmoid(Tensor) ->
+    synap_torch_nif:sigmoid(Tensor).
+
+-spec tanh(reference()) -> {ok, reference()} | {error, binary()}.
+tanh(Tensor) ->
+    synap_torch_nif:tanh(Tensor).
+
+-spec softmax(reference()) -> {ok, reference()} | {error, binary()}.
+softmax(Tensor) ->
+    synap_torch_nif:softmax(Tensor).
+
+%%--------------------------------------------------------------------
+%% @doc Neural network operations - direct passthrough to PyTorch
+%%--------------------------------------------------------------------
+-spec conv2d(reference(), reference(), list(), list()) -> {ok, reference()} | {error, binary()}.
+conv2d(Input, Weight, Stride, Padding) ->
+    synap_torch_nif:conv2d(Input, Weight, Stride, Padding).
+
+-spec batch_norm(reference(), reference(), reference(), reference(), boolean()) -> {ok, reference()} | {error, binary()}.
+batch_norm(Input, RunningMean, RunningVar, Weight, Training) ->
+    synap_torch_nif:batch_norm(Input, RunningMean, RunningVar, Weight, Training).
+
+-spec linear(reference(), reference(), reference()) -> {ok, reference()} | {error, binary()}.
+linear(Input, Weight, Bias) ->
+    synap_torch_nif:linear(Input, Weight, Bias).
+
+-spec dropout(reference(), float()) -> {ok, reference()} | {error, binary()}.
+dropout(Input, DropoutRate) ->
+    synap_torch_nif:dropout(Input, DropoutRate).
+
+%%--------------------------------------------------------------------
+%% @doc Reinforcement Learning operations
+%%--------------------------------------------------------------------
+-spec dqn_forward(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+dqn_forward(ModelRef, StateTensor) ->
+    synap_torch_nif:dqn_forward(ModelRef, StateTensor).
+
+-spec dqn_forward_async(reference(), reference()) -> {ok, reference(), integer()} | {error, binary()}.
+dqn_forward_async(ModelRef, StateTensor) ->
+    case synap_torch_nif:dqn_forward(ModelRef, StateTensor) of
+        {ok, Result} ->
+            {ok, Result, 0};  % No async timing for sync operations
+        Error ->
+            Error
+    end.
+
+-spec epsilon_greedy_action(reference(), float()) -> {ok, integer()} | {error, binary()}.
+epsilon_greedy_action(QValues, Epsilon) ->
+    synap_torch_nif:epsilon_greedy_action(QValues, Epsilon).
+
+-spec dqn_train_step(reference(), list(), float(), reference()) -> ok | {error, binary()}.
+dqn_train_step(ModelRef, Experience, Gamma, TargetModel) ->
+    synap_torch_nif:dqn_train_step(ModelRef, Experience, Gamma, TargetModel).
+
+-spec dqn_train_step_async(reference(), list(), float(), reference()) -> {ok, integer()} | {error, binary()}.
+dqn_train_step_async(ModelRef, Experience, Gamma, TargetModel) ->
+    case synap_torch_nif:dqn_train_step(ModelRef, Experience, Gamma, TargetModel) of
+        ok ->
+            {ok, 0};  % No async timing for sync operations
+        Error ->
+            Error
+    end.
+
+-spec actor_critic_forward(reference(), reference()) -> {ok, {reference(), reference()}} | {error, binary()}.
+actor_critic_forward(ModelRef, StateTensor) ->
+    synap_torch_nif:actor_critic_forward(ModelRef, StateTensor).
+
+-spec actor_critic_forward_async(reference(), reference()) -> {ok, {reference(), reference()}, integer()} | {error, binary()}.
+actor_critic_forward_async(ModelRef, StateTensor) ->
+    case synap_torch_nif:actor_critic_forward(ModelRef, StateTensor) of
+        {ok, Result} ->
+            {ok, Result, 0};  % No async timing for sync operations
+        Error ->
+            Error
+    end.
+
+-spec ppo_train_step(reference(), list(), float()) -> ok | {error, binary()}.
+ppo_train_step(ModelRef, Trajectories, ClipRatio) ->
+    synap_torch_nif:ppo_train_step(ModelRef, Trajectories, ClipRatio).
+
+-spec ppo_train_step_async(reference(), list(), float()) -> {ok, integer()} | {error, binary()}.
+ppo_train_step_async(ModelRef, Trajectories, ClipRatio) ->
+    case synap_torch_nif:ppo_train_step(ModelRef, Trajectories, ClipRatio) of
+        ok ->
+            {ok, 0};  % No async timing for sync operations
+        Error ->
+            Error
+    end.
+
+-spec create_replay_buffer(integer()) -> {ok, reference()} | {error, binary()}.
+create_replay_buffer(Capacity) ->
+    synap_torch_nif:create_replay_buffer(Capacity).
+
+-spec add_experience(reference(), reference(), integer(), float(), reference(), boolean()) -> ok | {error, binary()}.
+add_experience(ReplayBuffer, State, Action, Reward, NextState, Done) ->
+    synap_torch_nif:add_experience(ReplayBuffer, State, Action, Reward, NextState, Done).
+
+-spec sample_batch(reference(), integer()) -> {ok, list()} | {error, binary()}.
+sample_batch(ReplayBuffer, BatchSize) ->
+    synap_torch_nif:sample_batch(ReplayBuffer, BatchSize).
+
+-spec sample_batch_async(reference(), integer()) -> {ok, list(), integer()} | {error, binary()}.
+sample_batch_async(ReplayBuffer, BatchSize) ->
+    case synap_torch_nif:sample_batch(ReplayBuffer, BatchSize) of
+        {ok, Result} ->
+            {ok, Result, 0};  % No async timing for sync operations
+        Error ->
+            Error
+    end.
+
+%%--------------------------------------------------------------------
+%% @doc Transformer operations
+%%--------------------------------------------------------------------
+-spec multi_head_attention(reference(), reference(), reference(), integer()) -> {ok, reference()} | {error, binary()}.
+multi_head_attention(Query, Key, Value, NumHeads) ->
+    synap_torch_nif:multi_head_attention(Query, Key, Value, NumHeads).
+
+-spec multi_head_attention_async(reference(), reference(), reference(), integer()) -> {ok, reference(), integer()} | {error, binary()}.
+multi_head_attention_async(Query, Key, Value, NumHeads) ->
+    case synap_torch_nif:multi_head_attention(Query, Key, Value, NumHeads) of
+        {ok, Result} ->
+            {ok, Result, 0};  % No async timing for sync operations
+        Error ->
+            Error
+    end.
+
+-spec add_positional_encoding(reference(), integer(), integer()) -> {ok, reference()} | {error, binary()}.
+add_positional_encoding(InputTensor, MaxSeqLen, ModelDim) ->
+    synap_torch_nif:add_positional_encoding(InputTensor, MaxSeqLen, ModelDim).
+
+-spec bert_forward(reference(), reference(), reference(), reference()) -> {ok, {reference(), reference()}} | {error, binary()}.
+bert_forward(ModelRef, InputIds, AttentionMask, TokenTypeIds) ->
+    synap_torch_nif:bert_forward(ModelRef, InputIds, AttentionMask, TokenTypeIds).
+
+-spec bert_forward_async(reference(), reference(), reference(), reference()) -> {ok, {reference(), reference()}, integer()} | {error, binary()}.
+bert_forward_async(ModelRef, InputIds, AttentionMask, TokenTypeIds) ->
+    case synap_torch_nif:bert_forward(ModelRef, InputIds, AttentionMask, TokenTypeIds) of
+        {ok, Result} ->
+            {ok, Result, 0};  % No async timing for sync operations
+        Error ->
+            Error
+    end.
+
+-spec gpt_forward(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+gpt_forward(ModelRef, InputIds) ->
+    synap_torch_nif:gpt_forward(ModelRef, InputIds).
+
+-spec gpt_forward_async(reference(), reference()) -> {ok, reference(), integer()} | {error, binary()}.
+gpt_forward_async(ModelRef, InputIds) ->
+    case synap_torch_nif:gpt_forward(ModelRef, InputIds) of
+        {ok, Result} ->
+            {ok, Result, 0};  % No async timing for sync operations
+        Error ->
+            Error
+    end.
+
+-spec gpt_generate(reference(), reference(), integer(), float(), integer()) -> {ok, reference()} | {error, binary()}.
+gpt_generate(ModelRef, InputIds, MaxLength, Temperature, TopK) ->
+    synap_torch_nif:gpt_generate(ModelRef, InputIds, MaxLength, Temperature, TopK).
+
+-spec gpt_generate_async(reference(), reference(), integer(), float(), integer()) -> {ok, reference(), integer()} | {error, binary()}.
+gpt_generate_async(ModelRef, InputIds, MaxLength, Temperature, TopK) ->
+    case synap_torch_nif:gpt_generate(ModelRef, InputIds, MaxLength, Temperature, TopK) of
+        {ok, Result} ->
+            {ok, Result, 0};  % No async timing for sync operations
+        Error ->
+            Error
+    end.
+
+-spec layer_norm(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+layer_norm(Input, NormParams) ->
+    synap_torch_nif:layer_norm(Input, NormParams).
+
+%%--------------------------------------------------------------------
+%% @doc Advanced tensor operations
+%%--------------------------------------------------------------------
+-spec concat_tensors(list(), integer()) -> {ok, reference()} | {error, binary()}.
+concat_tensors(Tensors, Dim) ->
+    synap_torch_nif:concat_tensors(Tensors, Dim).
+
+-spec expand_tensor(reference(), list()) -> {ok, reference()} | {error, binary()}.
+expand_tensor(Tensor, NewShape) ->
+    synap_torch_nif:expand_tensor(Tensor, NewShape).
+
+-spec select_tensor(reference(), integer(), integer()) -> {ok, reference()} | {error, binary()}.
+select_tensor(Tensor, Dim, Index) ->
+    synap_torch_nif:select_tensor(Tensor, Dim, Index).

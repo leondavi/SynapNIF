@@ -14,7 +14,35 @@
     get_model_info/1,
     create_tensor/2,
     create_tensor_from_data/3,
-    set_training_params/2
+    set_training_params/2,
+    
+    % Reinforcement Learning
+    create_dqn_model/2,
+    create_ppo_model/2,
+    create_a3c_model/2,
+    dqn_train_step/4,
+    ppo_train_step/3,
+    actor_critic_forward/2,
+    create_replay_buffer/2,
+    add_experience/7,
+    sample_batch/3,
+    
+    % Transformer operations
+    create_bert_model/2,
+    create_gpt_model/2,
+    create_transformer_model/2,
+    bert_forward/5,
+    gpt_forward/3,
+    multi_head_attention/5,
+    add_positional_encoding/4,
+    
+    % Advanced tensor operations
+    tensor_add/3,
+    tensor_mul/3,
+    linear/4,
+    conv2d/5,
+    batch_norm/6,
+    layer_norm/3
 ]).
 
 %% gen_statem callbacks
@@ -42,7 +70,10 @@
     last_error :: string() | undefined,
     training_params :: map() | undefined,
     checkpoint_path :: string() | undefined,
-    training_in_progress = false :: boolean()
+    training_in_progress = false :: boolean(),
+    model_type :: neural_net | dqn | ppo | a3c | bert | gpt | transformer | undefined,
+    replay_buffer :: reference() | undefined,
+    optimizer_params :: map() | undefined
 }).
 
 -type backend() :: torch | onnx.
@@ -420,3 +451,125 @@ terminate(_Reason, _State, _Data) ->
 
 code_change(_OldVsn, State, Data, _Extra) ->
     {ok, State, Data}.
+
+%%%===================================================================
+%%% Reinforcement Learning API Functions
+%%%===================================================================
+
+%% @doc Create a DQN (Deep Q-Network) model
+-spec create_dqn_model(ml_train_statem(), map()) -> {ok, reference()} | {error, term()}.
+create_dqn_model(StateMachine, Config) ->
+    gen_statem:call(StateMachine, {create_dqn_model, Config}).
+
+%% @doc Create a PPO (Proximal Policy Optimization) model  
+-spec create_ppo_model(ml_train_statem(), map()) -> {ok, reference()} | {error, term()}.
+create_ppo_model(StateMachine, Config) ->
+    gen_statem:call(StateMachine, {create_ppo_model, Config}).
+
+%% @doc Create an A3C (Asynchronous Advantage Actor-Critic) model
+-spec create_a3c_model(ml_train_statem(), map()) -> {ok, reference()} | {error, term()}.
+create_a3c_model(StateMachine, Config) ->
+    gen_statem:call(StateMachine, {create_a3c_model, Config}).
+
+%% @doc Perform DQN training step
+-spec dqn_train_step(ml_train_statem(), reference(), list(), float()) -> ok | {error, term()}.
+dqn_train_step(StateMachine, TargetModel, Experience, Gamma) ->
+    gen_statem:call(StateMachine, {dqn_train_step, TargetModel, Experience, Gamma}).
+
+%% @doc Perform PPO training step  
+-spec ppo_train_step(ml_train_statem(), list(), float()) -> ok | {error, term()}.
+ppo_train_step(StateMachine, Trajectories, ClipRatio) ->
+    gen_statem:call(StateMachine, {ppo_train_step, Trajectories, ClipRatio}).
+
+%% @doc Actor-critic forward pass
+-spec actor_critic_forward(ml_train_statem(), reference()) -> {ok, {reference(), reference()}} | {error, term()}.
+actor_critic_forward(StateMachine, StateTensor) ->
+    gen_statem:call(StateMachine, {actor_critic_forward, StateTensor}).
+
+%% @doc Create experience replay buffer
+-spec create_replay_buffer(ml_train_statem(), integer()) -> {ok, reference()} | {error, term()}.
+create_replay_buffer(StateMachine, Capacity) ->
+    gen_statem:call(StateMachine, {create_replay_buffer, Capacity}).
+
+%% @doc Add experience to replay buffer
+-spec add_experience(ml_train_statem(), reference(), reference(), integer(), float(), reference(), boolean()) -> ok | {error, term()}.
+add_experience(StateMachine, ReplayBuffer, State, Action, Reward, NextState, Done) ->
+    gen_statem:call(StateMachine, {add_experience, ReplayBuffer, State, Action, Reward, NextState, Done}).
+
+%% @doc Sample batch from replay buffer
+-spec sample_batch(ml_train_statem(), reference(), integer()) -> {ok, list()} | {error, term()}.
+sample_batch(StateMachine, ReplayBuffer, BatchSize) ->
+    gen_statem:call(StateMachine, {sample_batch, ReplayBuffer, BatchSize}).
+
+%%%===================================================================
+%%% Transformer API Functions  
+%%%===================================================================
+
+%% @doc Create a BERT model
+-spec create_bert_model(ml_train_statem(), map()) -> {ok, reference()} | {error, term()}.
+create_bert_model(StateMachine, Config) ->
+    gen_statem:call(StateMachine, {create_bert_model, Config}).
+
+%% @doc Create a GPT model
+-spec create_gpt_model(ml_train_statem(), map()) -> {ok, reference()} | {error, term()}.
+create_gpt_model(StateMachine, Config) ->
+    gen_statem:call(StateMachine, {create_gpt_model, Config}).
+
+%% @doc Create a custom Transformer model
+-spec create_transformer_model(ml_train_statem(), map()) -> {ok, reference()} | {error, term()}.
+create_transformer_model(StateMachine, Config) ->
+    gen_statem:call(StateMachine, {create_transformer_model, Config}).
+
+%% @doc BERT forward pass
+-spec bert_forward(ml_train_statem(), reference(), reference(), reference(), reference()) -> {ok, {reference(), reference()}} | {error, term()}.
+bert_forward(StateMachine, InputIds, AttentionMask, TokenTypeIds, PositionIds) ->
+    gen_statem:call(StateMachine, {bert_forward, InputIds, AttentionMask, TokenTypeIds, PositionIds}).
+
+%% @doc GPT forward pass
+-spec gpt_forward(ml_train_statem(), reference(), reference()) -> {ok, reference()} | {error, term()}.
+gpt_forward(StateMachine, InputIds, AttentionMask) ->
+    gen_statem:call(StateMachine, {gpt_forward, InputIds, AttentionMask}).
+
+%% @doc Multi-head attention
+-spec multi_head_attention(ml_train_statem(), reference(), reference(), reference(), integer()) -> {ok, reference()} | {error, term()}.
+multi_head_attention(StateMachine, Query, Key, Value, NumHeads) ->
+    gen_statem:call(StateMachine, {multi_head_attention, Query, Key, Value, NumHeads}).
+
+%% @doc Add positional encoding
+-spec add_positional_encoding(ml_train_statem(), reference(), integer(), integer()) -> {ok, reference()} | {error, term()}.
+add_positional_encoding(StateMachine, InputTensor, MaxSeqLen, ModelDim) ->
+    gen_statem:call(StateMachine, {add_positional_encoding, InputTensor, MaxSeqLen, ModelDim}).
+
+%%%===================================================================
+%%% Advanced Tensor Operations API Functions
+%%%===================================================================
+
+%% @doc Add two tensors
+-spec tensor_add(ml_train_statem(), reference(), reference()) -> {ok, reference()} | {error, term()}.
+tensor_add(StateMachine, TensorA, TensorB) ->
+    gen_statem:call(StateMachine, {tensor_add, TensorA, TensorB}).
+
+%% @doc Multiply two tensors
+-spec tensor_mul(ml_train_statem(), reference(), reference()) -> {ok, reference()} | {error, term()}.
+tensor_mul(StateMachine, TensorA, TensorB) ->
+    gen_statem:call(StateMachine, {tensor_mul, TensorA, TensorB}).
+
+%% @doc Linear transformation
+-spec linear(ml_train_statem(), reference(), reference(), reference()) -> {ok, reference()} | {error, term()}.
+linear(StateMachine, Input, Weight, Bias) ->
+    gen_statem:call(StateMachine, {linear, Input, Weight, Bias}).
+
+%% @doc 2D Convolution
+-spec conv2d(ml_train_statem(), reference(), reference(), list(), list()) -> {ok, reference()} | {error, term()}.
+conv2d(StateMachine, Input, Weight, Stride, Padding) ->
+    gen_statem:call(StateMachine, {conv2d, Input, Weight, Stride, Padding}).
+
+%% @doc Batch normalization
+-spec batch_norm(ml_train_statem(), reference(), reference(), reference(), reference(), boolean()) -> {ok, reference()} | {error, term()}.
+batch_norm(StateMachine, Input, RunningMean, RunningVar, Weight, Training) ->
+    gen_statem:call(StateMachine, {batch_norm, Input, RunningMean, RunningVar, Weight, Training}).
+
+%% @doc Layer normalization
+-spec layer_norm(ml_train_statem(), reference(), reference()) -> {ok, reference()} | {error, term()}.
+layer_norm(StateMachine, Input, NormParams) ->
+    gen_statem:call(StateMachine, {layer_norm, Input, NormParams}).

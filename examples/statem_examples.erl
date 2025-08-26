@@ -1,3 +1,27 @@
+%%%-------------------------------------------------------------------
+%%% @doc
+%%% State Machine Examples
+%%% 
+%%% This module demonstrates how to use the ML state machines for
+%%% training and prediction with both PyTorch and ONNX backends.
+%%%
+%%% @end
+%%%-------------------------------------------------------------------
+-module(statem_examples).
+
+-export([
+    test_training/0,
+    test_training_onnx/0,
+    test_prediction_torch/0,
+    test_prediction_onnx/0,
+    test_checkpoint_from_message/0,
+    run_all_tests/0
+]).
+
+%%%===================================================================
+%%% Examples
+%%%===================================================================
+
 %% Example usage of the new ML state machines
 
 %% Training example with PyTorch (checkpoints supported)

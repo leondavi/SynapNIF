@@ -26,6 +26,23 @@
     create_tensor_from_list/2,
     tensor_shape/1,
     tensor_data/1,
+    tensor_add/2,
+    tensor_mul/2,
+    tensor_div/2,
+    tensor_sub/2,
+    tensor_div_scalar/2,
+    
+    % Activation functions
+    relu/1,
+    sigmoid/1,
+    tanh/1,
+    softmax/1,
+    
+    % Neural network operations
+    conv2d/4,
+    batch_norm/5,
+    linear/3,
+    dropout/2,
     
     % Inference
     forward/2,
@@ -37,6 +54,29 @@
     save_checkpoint/2,
     load_checkpoint/2,
     load_checkpoint_from_binary/2,
+    
+    % Reinforcement Learning
+    dqn_forward/2,
+    epsilon_greedy_action/2,
+    dqn_train_step/4,
+    actor_critic_forward/2,
+    ppo_train_step/3,
+    create_replay_buffer/1,
+    add_experience/6,
+    sample_batch/2,
+    
+    % Transformer operations
+    multi_head_attention/4,
+    add_positional_encoding/3,
+    bert_forward/4,
+    gpt_forward/2,
+    gpt_generate/5,
+    layer_norm/2,
+    
+    % Advanced tensor operations
+    concat_tensors/2,
+    expand_tensor/2,
+    select_tensor/3,
     
     % Utilities
     test_torch/0,
@@ -51,9 +91,8 @@
 %%%===================================================================
 
 %%--------------------------------------------------------------------
-%% @doc Load a PyTorch model from file
-%% @spec load_model(ModelPath :: binary()) -> 
-%%       {ok, ModelRef :: reference()} | {error, Reason :: binary()}
+%% @doc Load a PyTorch model from file path
+%% @spec load_model(binary()) -> {ok, reference()} | {error, binary()}
 %%--------------------------------------------------------------------
 -spec load_model(binary()) -> {ok, reference()} | {error, binary()}.
 load_model(_ModelPath) ->
@@ -191,6 +230,246 @@ load_checkpoint(_ModelRef, _CheckpointPath) ->
 %%--------------------------------------------------------------------
 -spec load_checkpoint_from_binary(reference(), binary()) -> ok | {error, binary()}.
 load_checkpoint_from_binary(_ModelRef, _CheckpointData) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Add two tensors element-wise
+%% @spec tensor_add(reference(), reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec tensor_add(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+tensor_add(_TensorA, _TensorB) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Multiply two tensors element-wise
+%% @spec tensor_mul(reference(), reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec tensor_mul(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+tensor_mul(_TensorA, _TensorB) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Divide two tensors element-wise
+%% @spec tensor_div(reference(), reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec tensor_div(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+tensor_div(_TensorA, _TensorB) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Subtract two tensors element-wise
+%% @spec tensor_sub(reference(), reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec tensor_sub(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+tensor_sub(_TensorA, _TensorB) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Divide tensor by scalar
+%% @spec tensor_div_scalar(reference(), float()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec tensor_div_scalar(reference(), float()) -> {ok, reference()} | {error, binary()}.
+tensor_div_scalar(_Tensor, _Scalar) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Apply ReLU activation function
+%% @spec relu(reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec relu(reference()) -> {ok, reference()} | {error, binary()}.
+relu(_Tensor) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Apply Sigmoid activation function
+%% @spec sigmoid(reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec sigmoid(reference()) -> {ok, reference()} | {error, binary()}.
+sigmoid(_Tensor) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Apply Tanh activation function
+%% @spec tanh(reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec tanh(reference()) -> {ok, reference()} | {error, binary()}.
+tanh(_Tensor) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Apply Softmax activation function
+%% @spec softmax(reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec softmax(reference()) -> {ok, reference()} | {error, binary()}.
+softmax(_Tensor) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc 2D Convolution operation
+%% @spec conv2d(reference(), reference(), list(), list()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec conv2d(reference(), reference(), list(), list()) -> {ok, reference()} | {error, binary()}.
+conv2d(_Input, _Weight, _Stride, _Padding) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Batch normalization
+%% @spec batch_norm(reference(), reference(), reference(), reference(), boolean()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec batch_norm(reference(), reference(), reference(), reference(), boolean()) -> {ok, reference()} | {error, binary()}.
+batch_norm(_Input, _RunningMean, _RunningVar, _Weight, _Training) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Linear transformation
+%% @spec linear(reference(), reference(), reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec linear(reference(), reference(), reference()) -> {ok, reference()} | {error, binary()}.
+linear(_Input, _Weight, _Bias) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Dropout regularization
+%% @spec dropout(reference(), float()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec dropout(reference(), float()) -> {ok, reference()} | {error, binary()}.
+dropout(_Input, _DropoutRate) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc DQN forward pass
+%% @spec dqn_forward(reference(), reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec dqn_forward(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+dqn_forward(_ModelRef, _StateTensor) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Epsilon-greedy action selection
+%% @spec epsilon_greedy_action(reference(), float()) -> {ok, integer()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec epsilon_greedy_action(reference(), float()) -> {ok, integer()} | {error, binary()}.
+epsilon_greedy_action(_QValues, _Epsilon) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc DQN training step
+%% @spec dqn_train_step(reference(), list(), float(), reference()) -> ok | {error, binary()}
+%%--------------------------------------------------------------------
+-spec dqn_train_step(reference(), list(), float(), reference()) -> ok | {error, binary()}.
+dqn_train_step(_ModelRef, _Experience, _Gamma, _TargetModel) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Actor-critic forward pass
+%% @spec actor_critic_forward(reference(), reference()) -> {ok, {reference(), reference()}} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec actor_critic_forward(reference(), reference()) -> {ok, {reference(), reference()}} | {error, binary()}.
+actor_critic_forward(_ModelRef, _StateTensor) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc PPO training step
+%% @spec ppo_train_step(reference(), list(), float()) -> ok | {error, binary()}
+%%--------------------------------------------------------------------
+-spec ppo_train_step(reference(), list(), float()) -> ok | {error, binary()}.
+ppo_train_step(_ModelRef, _Trajectories, _ClipRatio) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Create replay buffer for experience replay
+%% @spec create_replay_buffer(integer()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec create_replay_buffer(integer()) -> {ok, reference()} | {error, binary()}.
+create_replay_buffer(_Capacity) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Add experience to replay buffer
+%% @spec add_experience(reference(), reference(), integer(), float(), reference(), boolean()) -> ok | {error, binary()}
+%%--------------------------------------------------------------------
+-spec add_experience(reference(), reference(), integer(), float(), reference(), boolean()) -> ok | {error, binary()}.
+add_experience(_ReplayBuffer, _State, _Action, _Reward, _NextState, _Done) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Sample batch from replay buffer
+%% @spec sample_batch(reference(), integer()) -> {ok, list()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec sample_batch(reference(), integer()) -> {ok, list()} | {error, binary()}.
+sample_batch(_ReplayBuffer, _BatchSize) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Multi-head attention mechanism
+%% @spec multi_head_attention(reference(), reference(), reference(), integer()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec multi_head_attention(reference(), reference(), reference(), integer()) -> {ok, reference()} | {error, binary()}.
+multi_head_attention(_Query, _Key, _Value, _NumHeads) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Add positional encoding to input embeddings
+%% @spec add_positional_encoding(reference(), integer(), integer()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec add_positional_encoding(reference(), integer(), integer()) -> {ok, reference()} | {error, binary()}.
+add_positional_encoding(_InputTensor, _MaxSeqLen, _ModelDim) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc BERT model forward pass
+%% @spec bert_forward(reference(), reference(), reference(), reference()) -> {ok, {reference(), reference()}} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec bert_forward(reference(), reference(), reference(), reference()) -> {ok, {reference(), reference()}} | {error, binary()}.
+bert_forward(_ModelRef, _InputIds, _AttentionMask, _TokenTypeIds) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc GPT model forward pass
+%% @spec gpt_forward(reference(), reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec gpt_forward(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+gpt_forward(_ModelRef, _InputIds) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc GPT text generation
+%% @spec gpt_generate(reference(), reference(), integer(), float(), integer()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec gpt_generate(reference(), reference(), integer(), float(), integer()) -> {ok, reference()} | {error, binary()}.
+gpt_generate(_ModelRef, _InputIds, _MaxLength, _Temperature, _TopK) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Layer normalization
+%% @spec layer_norm(reference(), reference()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec layer_norm(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+layer_norm(_Input, _NormParams) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Concatenate tensors along specified dimension
+%% @spec concat_tensors(list(), integer()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec concat_tensors(list(), integer()) -> {ok, reference()} | {error, binary()}.
+concat_tensors(_Tensors, _Dim) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Expand tensor to new shape
+%% @spec expand_tensor(reference(), list()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec expand_tensor(reference(), list()) -> {ok, reference()} | {error, binary()}.
+expand_tensor(_Tensor, _NewShape) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Select elements from tensor along dimension
+%% @spec select_tensor(reference(), integer(), integer()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec select_tensor(reference(), integer(), integer()) -> {ok, reference()} | {error, binary()}.
+select_tensor(_Tensor, _Dim, _Index) ->
     erlang:nif_error("NIF library not loaded").
 
 %%%===================================================================
