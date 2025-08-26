@@ -15,6 +15,7 @@
 #include <string>
 #include <memory>
 #include <sstream>
+#include <chrono>
 
 #ifdef USE_PYTORCH
 #include <torch/torch.h>
@@ -24,6 +25,8 @@
 // Resource types for PyTorch objects
 static ErlNifResourceType* TORCH_MODEL_RESOURCE = nullptr;
 static ErlNifResourceType* TORCH_TENSOR_RESOURCE = nullptr;
+
+// Forward declarations and resource types will be added after resource definitions
 
 // Resource structures
 struct TorchModelResource {
@@ -44,6 +47,63 @@ struct TorchTensorResource {
     bool is_valid = false;
 };
 
+// Thread data structures for dirty NIF operations
+struct ThreadData {
+    ErlNifEnv* env;
+    ErlNifPid pid;
+    ErlNifTid tid;
+    std::chrono::high_resolution_clock::time_point start_time;
+};
+
+struct PredictThreadData : public ThreadData {
+#ifdef USE_PYTORCH
+    TorchModelResource* model_res;
+    torch::Tensor input_tensor;
+    torch::Tensor output_tensor;
+#else
+    void* placeholder1;
+    void* placeholder2; 
+    void* placeholder3;
+#endif
+    bool success = false;
+    std::string error_msg;
+};
+
+struct TrainThreadData : public ThreadData {
+#ifdef USE_PYTORCH
+    TorchModelResource* model_res;
+    torch::Tensor inputs;
+    torch::Tensor targets;
+    double learning_rate;
+    int epochs;
+    float final_loss;
+#else
+    void* placeholder1;
+    void* placeholder2;
+    void* placeholder3;
+    double placeholder4;
+    int placeholder5;
+    float placeholder6;
+#endif
+    bool success = false;
+    std::string error_msg;
+};
+
+struct LoadModelThreadData : public ThreadData {
+    std::string model_path;
+    TorchModelResource* model_res;
+    bool success = false;
+    std::string error_msg;
+};
+
+struct CreateTensorThreadData : public ThreadData {
+    std::vector<float> data;
+    std::vector<int64_t> shape;
+    TorchTensorResource* tensor_res;
+    bool success = false;
+    std::string error_msg;
+};
+
 // Helper function for creating error tuples
 static ERL_NIF_TERM make_error(ErlNifEnv* env, const char* reason) {
     return enif_make_tuple2(env,
@@ -59,6 +119,233 @@ static ERL_NIF_TERM make_ok(ErlNifEnv* env, ERL_NIF_TERM value) {
         value
     );
 }
+
+// Thread functions for dirty NIF operations
+#ifdef USE_PYTORCH
+static void* predict_thread_func(void* arg) {
+    PredictThreadData* data = static_cast<PredictThreadData*>(arg);
+    
+    try {
+        if (!data->model_res || !data->model_res->is_loaded) {
+            data->error_msg = "Model not loaded";
+            data->success = false;
+        } else {
+            // Set model to evaluation mode
+            data->model_res->model->eval();
+            
+            // Perform forward pass
+            std::vector<torch::jit::IValue> inputs;
+            inputs.push_back(data->input_tensor);
+            
+            at::Tensor output = data->model_res->model->forward(inputs).toTensor();
+            data->output_tensor = output;
+            data->success = true;
+        }
+    } catch (const std::exception& e) {
+        data->error_msg = e.what();
+        data->success = false;
+    }
+    
+    // Calculate execution time
+    auto end_time = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
+        end_time - data->start_time);
+    
+    // Send result back to Erlang process
+    ErlNifEnv* msg_env = enif_alloc_env();
+    ERL_NIF_TERM result_msg;
+    
+    if (data->success) {
+        // Create tensor resource for output
+        TorchTensorResource* output_res = static_cast<TorchTensorResource*>(
+            enif_alloc_resource(TORCH_TENSOR_RESOURCE, sizeof(TorchTensorResource))
+        );
+        new (output_res) TorchTensorResource();
+        output_res->tensor = data->output_tensor;
+        output_res->is_valid = true;
+        
+        ERL_NIF_TERM tensor_term = enif_make_resource(msg_env, output_res);
+        enif_release_resource(output_res);
+        
+        result_msg = enif_make_tuple4(msg_env,
+            enif_make_atom(msg_env, "torch_nif"),
+            enif_make_atom(msg_env, "predict_result"),
+            tensor_term,
+            enif_make_long(msg_env, duration.count())
+        );
+    } else {
+        result_msg = enif_make_tuple3(msg_env,
+            enif_make_atom(msg_env, "torch_nif"),
+            enif_make_atom(msg_env, "predict_error"),
+            enif_make_string(msg_env, data->error_msg.c_str(), ERL_NIF_LATIN1)
+        );
+    }
+    
+    enif_send(nullptr, &data->pid, msg_env, result_msg);
+    enif_free_env(msg_env);
+    
+    return nullptr;
+}
+
+static void* train_thread_func(void* arg) {
+    TrainThreadData* data = static_cast<TrainThreadData*>(arg);
+    
+    try {
+        if (!data->model_res || !data->model_res->is_loaded) {
+            data->error_msg = "Model not loaded";
+            data->success = false;
+        } else {
+            // Set model to training mode
+            data->model_res->model->train();
+            
+            // Simple training loop (this is a basic example)
+            std::vector<torch::Tensor> params;
+            for (const auto& param : data->model_res->model->parameters()) {
+                params.push_back(param);
+            }
+            torch::optim::SGD optimizer(params, 
+                                      torch::optim::SGDOptions(data->learning_rate));
+            
+            for (int epoch = 0; epoch < data->epochs; ++epoch) {
+                optimizer.zero_grad();
+                
+                std::vector<torch::jit::IValue> inputs;
+                inputs.push_back(data->inputs);
+                
+                auto output = data->model_res->model->forward(inputs).toTensor();
+                auto loss = torch::mse_loss(output, data->targets);
+                
+                loss.backward();
+                optimizer.step();
+                
+                data->final_loss = loss.item<float>();
+            }
+            data->success = true;
+        }
+    } catch (const std::exception& e) {
+        data->error_msg = e.what();
+        data->success = false;
+    }
+    
+    // Calculate execution time
+    auto end_time = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
+        end_time - data->start_time);
+    
+    // Send result back to Erlang process
+    ErlNifEnv* msg_env = enif_alloc_env();
+    ERL_NIF_TERM result_msg;
+    
+    if (data->success) {
+        result_msg = enif_make_tuple4(msg_env,
+            enif_make_atom(msg_env, "torch_nif"),
+            enif_make_atom(msg_env, "train_result"),
+            enif_make_double(msg_env, data->final_loss),
+            enif_make_long(msg_env, duration.count())
+        );
+    } else {
+        result_msg = enif_make_tuple3(msg_env,
+            enif_make_atom(msg_env, "torch_nif"),
+            enif_make_atom(msg_env, "train_error"),
+            enif_make_string(msg_env, data->error_msg.c_str(), ERL_NIF_LATIN1)
+        );
+    }
+    
+    enif_send(nullptr, &data->pid, msg_env, result_msg);
+    enif_free_env(msg_env);
+    
+    return nullptr;
+}
+
+static void* load_model_thread_func(void* arg) {
+    LoadModelThreadData* data = static_cast<LoadModelThreadData*>(arg);
+    
+    try {
+        auto module = torch::jit::load(data->model_path);
+        data->model_res->model = std::make_shared<torch::jit::script::Module>(module);
+        data->model_res->is_loaded = true;
+        data->success = true;
+    } catch (const std::exception& e) {
+        data->error_msg = e.what();
+        data->success = false;
+    }
+    
+    // Calculate execution time
+    auto end_time = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
+        end_time - data->start_time);
+    
+    // Send result back to Erlang process
+    ErlNifEnv* msg_env = enif_alloc_env();
+    ERL_NIF_TERM result_msg;
+    
+    if (data->success) {
+        result_msg = enif_make_tuple3(msg_env,
+            enif_make_atom(msg_env, "torch_nif"),
+            enif_make_atom(msg_env, "load_model_result"),
+            enif_make_long(msg_env, duration.count())
+        );
+    } else {
+        result_msg = enif_make_tuple3(msg_env,
+            enif_make_atom(msg_env, "torch_nif"),
+            enif_make_atom(msg_env, "load_model_error"),
+            enif_make_string(msg_env, data->error_msg.c_str(), ERL_NIF_LATIN1)
+        );
+    }
+    
+    enif_send(nullptr, &data->pid, msg_env, result_msg);
+    enif_free_env(msg_env);
+    
+    return nullptr;
+}
+
+static void* create_tensor_thread_func(void* arg) {
+    CreateTensorThreadData* data = static_cast<CreateTensorThreadData*>(arg);
+    
+    try {
+        torch::Tensor tensor = torch::from_blob(
+            data->data.data(), 
+            data->shape, 
+            torch::kFloat
+        ).clone();
+        
+        data->tensor_res->tensor = tensor;
+        data->tensor_res->is_valid = true;
+        data->success = true;
+    } catch (const std::exception& e) {
+        data->error_msg = e.what();
+        data->success = false;
+    }
+    
+    // Calculate execution time
+    auto end_time = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
+        end_time - data->start_time);
+    
+    // Send result back to Erlang process
+    ErlNifEnv* msg_env = enif_alloc_env();
+    ERL_NIF_TERM result_msg;
+    
+    if (data->success) {
+        result_msg = enif_make_tuple3(msg_env,
+            enif_make_atom(msg_env, "torch_nif"),
+            enif_make_atom(msg_env, "create_tensor_result"),
+            enif_make_long(msg_env, duration.count())
+        );
+    } else {
+        result_msg = enif_make_tuple3(msg_env,
+            enif_make_atom(msg_env, "torch_nif"),
+            enif_make_atom(msg_env, "create_tensor_error"),
+            enif_make_string(msg_env, data->error_msg.c_str(), ERL_NIF_LATIN1)
+        );
+    }
+    
+    enif_send(nullptr, &data->pid, msg_env, result_msg);
+    enif_free_env(msg_env);
+    
+    return nullptr;
+}
+#endif
 
 // All NIF functions must be in extern "C" block to prevent C++ name mangling
 extern "C" {
@@ -81,7 +368,7 @@ extern "C" {
     /*
      * load_model/1 - Load a PyTorch model from file
      * Args: ModelPath (binary)
-     * Returns: {ok, ModelRef} | {error, Reason}
+     * Returns: {ok, ModelRef} | ok (result will be sent asynchronously)
      */
     static ERL_NIF_TERM load_model_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
         if (argc != 1) {
@@ -100,28 +387,39 @@ extern "C" {
 
         std::string model_path(reinterpret_cast<const char*>(path_bin.data), path_bin.size);
 
-        try {
-            // Create resource
-            TorchModelResource* model_res = static_cast<TorchModelResource*>(
-                enif_alloc_resource(TORCH_MODEL_RESOURCE, sizeof(TorchModelResource))
-            );
-            new (model_res) TorchModelResource();
+        // Create model resource first
+        TorchModelResource* model_res = static_cast<TorchModelResource*>(
+            enif_alloc_resource(TORCH_MODEL_RESOURCE, sizeof(TorchModelResource))
+        );
+        new (model_res) TorchModelResource();
 
-            // Load the model
-            model_res->model = std::make_shared<torch::jit::script::Module>(
-                torch::jit::load(model_path)
-            );
-            model_res->is_loaded = true;
-
-            // Create Erlang term
-            ERL_NIF_TERM model_term = enif_make_resource(env, model_res);
+        // Create thread data
+        LoadModelThreadData* data = new LoadModelThreadData();
+        data->start_time = std::chrono::high_resolution_clock::now();
+        data->model_path = model_path;
+        data->model_res = model_res;
+        
+        if (!enif_self(env, &data->pid)) {
+            delete data;
             enif_release_resource(model_res);
-
-            return make_ok(env, model_term);
-
-        } catch (const std::exception& e) {
-            return make_error(env, e.what());
+            return make_error(env, "Failed to get caller PID");
         }
+
+        // Start thread
+        int result = enif_thread_create(const_cast<char*>("load_model_thread"), &data->tid, 
+                                       load_model_thread_func, data, nullptr);
+        
+        if (result != 0) {
+            delete data;
+            enif_release_resource(model_res);
+            return make_error(env, "Failed to create thread");
+        }
+
+        // Return the model resource that will be populated by the thread
+        ERL_NIF_TERM model_term = enif_make_resource(env, model_res);
+        enif_release_resource(model_res);
+
+        return make_ok(env, model_term);
 #endif
     }
 
@@ -380,8 +678,8 @@ extern "C" {
 
     /*
      * predict/2 - Make prediction with model and input data
-     * Args: ModelRef (resource), InputData (list)
-     * Returns: {ok, OutputData} | {error, Reason}
+     * Args: ModelRef (resource), InputTensorRef (resource)
+     * Returns: ok (result will be sent asynchronously)
      */
     static ERL_NIF_TERM predict_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
         if (argc != 2) {
@@ -391,8 +689,43 @@ extern "C" {
 #ifndef USE_PYTORCH
         return make_error(env, "PyTorch support not compiled");
 #else
-        // Placeholder implementation
-        return make_error(env, "Predict not implemented yet");
+        // Get model resource
+        TorchModelResource* model_res;
+        if (!enif_get_resource(env, argv[0], TORCH_MODEL_RESOURCE, (void**)&model_res)) {
+            return make_error(env, "Invalid model resource");
+        }
+
+        // Get input tensor resource
+        TorchTensorResource* input_res;
+        if (!enif_get_resource(env, argv[1], TORCH_TENSOR_RESOURCE, (void**)&input_res)) {
+            return make_error(env, "Invalid tensor resource");
+        }
+
+        if (!input_res->is_valid) {
+            return make_error(env, "Input tensor not valid");
+        }
+
+        // Create thread data
+        PredictThreadData* data = new PredictThreadData();
+        data->start_time = std::chrono::high_resolution_clock::now();
+        data->model_res = model_res;
+        data->input_tensor = input_res->tensor;
+        
+        if (!enif_self(env, &data->pid)) {
+            delete data;
+            return make_error(env, "Failed to get caller PID");
+        }
+
+        // Start thread
+        int result = enif_thread_create(const_cast<char*>("predict_thread"), &data->tid, 
+                                       predict_thread_func, data, nullptr);
+        
+        if (result != 0) {
+            delete data;
+            return make_error(env, "Failed to create thread");
+        }
+
+        return enif_make_atom(env, "ok");
 #endif
     }
 
@@ -441,9 +774,9 @@ extern "C" {
     }
 
     /*
-     * train/5 - Train a model with training data and labels
-     * Args: ModelRef, TrainDataList, LabelsList, Epochs, TrainingParams
-     * Returns: ok | {error, Reason}
+     * train/5 - Train model with input and target tensors
+     * Args: ModelRef, InputTensor, TargetTensor, LearningRate, Epochs
+     * Returns: ok (result will be sent asynchronously)
      */
     static ERL_NIF_TERM train_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
         if (argc != 5) {
@@ -464,29 +797,62 @@ extern "C" {
             return make_error(env, "Model not loaded");
         }
 
+        // Get input tensor resource
+        TorchTensorResource* input_res;
+        if (!enif_get_resource(env, argv[1], TORCH_TENSOR_RESOURCE, (void**)&input_res)) {
+            return make_error(env, "Invalid input tensor resource");
+        }
+
+        if (!input_res->is_valid) {
+            return make_error(env, "Input tensor not valid");
+        }
+
+        // Get target tensor resource
+        TorchTensorResource* target_res;
+        if (!enif_get_resource(env, argv[2], TORCH_TENSOR_RESOURCE, (void**)&target_res)) {
+            return make_error(env, "Invalid target tensor resource");
+        }
+
+        if (!target_res->is_valid) {
+            return make_error(env, "Target tensor not valid");
+        }
+
+        // Get learning rate
+        double learning_rate;
+        if (!enif_get_double(env, argv[3], &learning_rate) || learning_rate <= 0.0) {
+            return make_error(env, "Learning rate must be a positive number");
+        }
+
         // Get epochs
         int epochs;
-        if (!enif_get_int(env, argv[3], &epochs) || epochs <= 0) {
+        if (!enif_get_int(env, argv[4], &epochs) || epochs <= 0) {
             return make_error(env, "Epochs must be a positive integer");
         }
 
-        // For now, return a placeholder implementation
-        // TODO: Implement actual training logic with PyTorch's autograd
-        try {
-            // Set model to training mode
-            model_res->model->train();
-            
-            // Placeholder training loop
-            // In a real implementation, you would:
-            // 1. Process training data and labels
-            // 2. Set up optimizer from training params
-            // 3. Run forward/backward passes
-            // 4. Update model weights
-            
-            return enif_make_atom(env, "ok");
-        } catch (const std::exception& e) {
-            return make_error(env, e.what());
+        // Create thread data
+        TrainThreadData* data = new TrainThreadData();
+        data->start_time = std::chrono::high_resolution_clock::now();
+        data->model_res = model_res;
+        data->inputs = input_res->tensor;
+        data->targets = target_res->tensor;
+        data->learning_rate = learning_rate;
+        data->epochs = epochs;
+        
+        if (!enif_self(env, &data->pid)) {
+            delete data;
+            return make_error(env, "Failed to get caller PID");
         }
+
+        // Start thread
+        int result = enif_thread_create(const_cast<char*>("train_thread"), &data->tid, 
+                                       train_thread_func, data, nullptr);
+        
+        if (result != 0) {
+            delete data;
+            return make_error(env, "Failed to create thread");
+        }
+
+        return enif_make_atom(env, "ok");
 #endif
     }
 
@@ -660,22 +1026,23 @@ extern "C" {
     /*
      * Function table - CRITICAL: Must match Erlang exports exactly!
      * This table MUST match the -export declarations in synap_torch_nif.erl
+     * ERL_NIF_DIRTY_JOB_CPU_BOUND flag for compute-intensive operations
      */
     static ErlNifFunc nif_funcs[] = {
-        {"load_model", 1, load_model_nif, 0},
+        {"load_model", 1, load_model_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"unload_model", 1, unload_model_nif, 0},
         {"get_model_info", 1, get_model_info_nif, 0},
-        {"create_tensor", 2, create_tensor_nif, 0},
-        {"create_tensor_from_list", 2, create_tensor_from_list_nif, 0},
+        {"create_tensor", 2, create_tensor_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"create_tensor_from_list", 2, create_tensor_from_list_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"tensor_shape", 1, tensor_shape_nif, 0},
         {"tensor_data", 1, tensor_data_nif, 0},
-        {"forward", 2, forward_nif, 0},
-        {"predict", 2, predict_nif, 0},
-        {"train", 5, train_nif, 0},
+        {"forward", 2, forward_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"predict", 2, predict_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"train", 5, train_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"set_training_mode", 2, set_training_mode_nif, 0},
-        {"save_checkpoint", 2, save_checkpoint_nif, 0},
-        {"load_checkpoint", 2, load_checkpoint_nif, 0},
-        {"load_checkpoint_from_binary", 2, load_checkpoint_from_binary_nif, 0},
+        {"save_checkpoint", 2, save_checkpoint_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"load_checkpoint", 2, load_checkpoint_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"load_checkpoint_from_binary", 2, load_checkpoint_from_binary_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"test_torch", 0, test_torch_nif, 0},
         {"get_torch_version", 0, get_torch_version_nif, 0}
     };

@@ -14,17 +14,22 @@
 -export([
     % Unified model management
     load_model/2,
+    load_model_async/2,
     unload_model/1,
+    create_model/1,
     get_model_info/1,
     predict/2,
+    predict_async/2,
     
     % Tensor operations (PyTorch)
     create_tensor/2,
+    create_tensor_async/2,
     tensor_shape/1,
     tensor_data/1,
     
     % PyTorch training operations
     torch_train/5,
+    torch_train_async/5,
     torch_save_checkpoint/2,
     torch_load_checkpoint/2,
     torch_load_checkpoint_from_binary/2,
@@ -37,7 +42,8 @@
     
     % Testing and utilities
     test_all/0,
-    get_backend_versions/0
+    get_backend_versions/0,
+    get_torch_version/0
 ]).
 
 %%%===================================================================
@@ -55,7 +61,24 @@ load_model(torch, ModelPath) ->
 load_model(onnx, ModelPath) ->
     synap_onnx_nif:load_model(ModelPath);
 load_model(Backend, _ModelPath) ->
-    {error, <<"Invalid backend: ", (atom_to_binary(Backend))/binary>>}.
+    {error, io_lib:format("Unknown backend: ~p", [Backend])}.
+
+%%--------------------------------------------------------------------
+%% @doc Create a new model for the specified backend
+%% @spec create_model(Backend :: torch | onnx) -> 
+%%       {ok, ModelRef :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec create_model(torch | onnx) -> {ok, reference()} | {error, binary()}.
+create_model(torch) ->
+    % For training, we need to create a model. For now, return an error
+    % as model creation typically requires specific architecture definition
+    {error, <<"Model creation not implemented - use load_model/2 with a model file">>};
+create_model(onnx) ->
+    {error, <<"ONNX model creation not supported">>};
+create_model(Backend) ->
+    {error, io_lib:format("Unknown backend: ~p", [Backend])}.
+
+%%--------------------------------------------------------------------"Invalid backend: ", (atom_to_binary(Backend))/binary>>}.
 
 %%--------------------------------------------------------------------
 %% @doc Unload a model (backend agnostic)
@@ -189,6 +212,13 @@ get_backend_versions() ->
     }.
 
 %%--------------------------------------------------------------------
+%% @doc Get PyTorch version
+%%--------------------------------------------------------------------
+-spec get_torch_version() -> {ok, binary()} | {error, binary()}.
+get_torch_version() ->
+    synap_torch_nif:get_torch_version().
+
+%%--------------------------------------------------------------------
 %% @doc Train PyTorch model
 %%--------------------------------------------------------------------
 -spec torch_train(reference(), term(), term(), float(), non_neg_integer()) -> 
@@ -230,3 +260,101 @@ torch_load_checkpoint_from_binary(ModelRef, CheckpointBinary) ->
 -spec torch_create_tensor_from_list(list(), list()) -> {ok, reference()} | {error, string()}.
 torch_create_tensor_from_list(Data, Shape) ->
     synap_torch_nif:create_tensor_from_list(Data, Shape).
+
+%%%===================================================================
+%%% Async Wrapper Functions (for dirty NIF operations)
+%%%===================================================================
+
+%%--------------------------------------------------------------------
+%% @doc Load model asynchronously with result handling
+%% @spec load_model_async(Backend :: torch | onnx, ModelPath :: binary()) -> 
+%%       {ok, ModelRef} | {error, Reason}
+%%--------------------------------------------------------------------
+-spec load_model_async(torch | onnx, binary()) -> {ok, reference()} | {error, binary()}.
+load_model_async(torch, ModelPath) ->
+    case synap_torch_nif:load_model(ModelPath) of
+        {ok, ModelRef} ->
+            % Wait for async result
+            receive
+                {torch_nif, load_model_result, _Duration} ->
+                    {ok, ModelRef};
+                {torch_nif, load_model_error, Error} ->
+                    {error, Error}
+            after 30000 -> % 30 second timeout
+                {error, <<"Model loading timeout">>}
+            end;
+        Error ->
+            Error
+    end;
+load_model_async(onnx, ModelPath) ->
+    % ONNX is not using async yet
+    synap_onnx_nif:load_model(ModelPath);
+load_model_async(Backend, _ModelPath) ->
+    {error, io_lib:format("Unknown backend: ~p", [Backend])}.
+
+%%--------------------------------------------------------------------
+%% @doc Predict asynchronously with result handling
+%% @spec predict_async(ModelRef :: reference(), InputTensor :: reference()) -> 
+%%       {ok, OutputTensor, Duration} | {error, Reason}
+%%--------------------------------------------------------------------
+-spec predict_async(reference(), reference()) -> {ok, reference(), integer()} | {error, binary()}.
+predict_async(ModelRef, InputTensor) ->
+    case synap_torch_nif:predict(ModelRef, InputTensor) of
+        ok ->
+            % Wait for async result
+            receive
+                {torch_nif, predict_result, OutputTensor, Duration} ->
+                    {ok, OutputTensor, Duration};
+                {torch_nif, predict_error, Error} ->
+                    {error, Error}
+            after 30000 -> % 30 second timeout
+                {error, <<"Prediction timeout">>}
+            end;
+        Error ->
+            Error
+    end.
+
+%%--------------------------------------------------------------------
+%% @doc Create tensor asynchronously with result handling
+%% @spec create_tensor_async(Data :: list(), Shape :: list()) -> 
+%%       {ok, TensorRef, Duration} | {error, Reason}
+%%--------------------------------------------------------------------
+-spec create_tensor_async(list(), list()) -> {ok, reference(), integer()} | {error, binary()}.
+create_tensor_async(Data, Shape) ->
+    case synap_torch_nif:create_tensor_from_list(Data, Shape) of
+        {ok, TensorRef} ->
+            % Wait for async result
+            receive
+                {torch_nif, create_tensor_result, Duration} ->
+                    {ok, TensorRef, Duration};
+                {torch_nif, create_tensor_error, Error} ->
+                    {error, Error}
+            after 30000 -> % 30 second timeout
+                {error, <<"Tensor creation timeout">>}
+            end;
+        Error ->
+            Error
+    end.
+
+%%--------------------------------------------------------------------
+%% @doc Train model asynchronously with result handling
+%% @spec torch_train_async(ModelRef, InputTensor, TargetTensor, LearningRate, Epochs) -> 
+%%       {ok, FinalLoss, Duration} | {error, Reason}
+%%--------------------------------------------------------------------
+-spec torch_train_async(reference(), reference(), reference(), float(), integer()) -> 
+    {ok, float(), integer()} | {error, binary()}.
+torch_train_async(ModelRef, InputTensor, TargetTensor, LearningRate, Epochs) ->
+    case synap_torch_nif:train(ModelRef, InputTensor, TargetTensor, LearningRate, Epochs) of
+        ok ->
+            % Wait for async result
+            receive
+                {torch_nif, train_result, FinalLoss, Duration} ->
+                    {ok, FinalLoss, Duration};
+                {torch_nif, train_error, Error} ->
+                    {error, Error}
+            after 120000 -> % 2 minute timeout for training
+                {error, <<"Training timeout">>}
+            end;
+        Error ->
+            Error
+    end.
