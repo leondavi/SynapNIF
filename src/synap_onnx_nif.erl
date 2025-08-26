@@ -40,6 +40,11 @@
     get_onnx_version/0
 ]).
 
+%% Internal NIF functions - must match C++ function table exactly
+-export([
+    load_model_nif/1
+]).
+
 %% NIF loading
 -on_load(init/0).
 
@@ -49,11 +54,21 @@
 
 %%--------------------------------------------------------------------
 %% @doc Load an ONNX model from file
-%% @spec load_model(ModelPath :: binary()) -> 
+%% @spec load_model(ModelPath :: binary() | string()) -> 
 %%       {ok, ModelRef :: reference()} | {error, Reason :: binary()}
 %%--------------------------------------------------------------------
--spec load_model(binary()) -> {ok, reference()} | {error, binary()}.
-load_model(_ModelPath) ->
+-spec load_model(binary() | string()) -> {ok, reference()} | {error, binary()}.
+load_model(ModelPath) when is_list(ModelPath) ->
+    % Convert string to binary
+    load_model(list_to_binary(ModelPath));
+load_model(ModelPath) when is_binary(ModelPath) ->
+    % Call the NIF with binary path
+    load_model_nif(ModelPath);
+load_model(_) ->
+    {error, <<"Model path must be a string or binary">>}.
+
+%% Internal NIF function - matches C++ function table
+load_model_nif(_ModelPath) ->
     erlang:nif_error("NIF library not loaded").
 
 %%--------------------------------------------------------------------

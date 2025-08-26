@@ -48,7 +48,7 @@
     forward/2,
     predict/2,
     
-    % Training operations
+    % Training
     train/5,
     set_training_mode/2,
     save_checkpoint/2,
@@ -72,8 +72,6 @@
     gpt_forward/2,
     gpt_generate/5,
     layer_norm/2,
-    
-    % Advanced tensor operations
     concat_tensors/2,
     expand_tensor/2,
     select_tensor/3,
@@ -81,6 +79,11 @@
     % Utilities
     test_torch/0,
     get_torch_version/0
+]).
+
+%% Internal NIF functions - must match C++ function table exactly
+-export([
+    load_model_nif/1
 ]).
 
 %% NIF loading
@@ -92,10 +95,21 @@
 
 %%--------------------------------------------------------------------
 %% @doc Load a PyTorch model from file path
-%% @spec load_model(binary()) -> {ok, reference()} | {error, binary()}
+%% @spec load_model(ModelPath :: binary() | string()) -> 
+%%       {ok, reference()} | {error, binary()}
 %%--------------------------------------------------------------------
--spec load_model(binary()) -> {ok, reference()} | {error, binary()}.
-load_model(_ModelPath) ->
+-spec load_model(binary() | string()) -> {ok, reference()} | {error, binary()}.
+load_model(ModelPath) when is_list(ModelPath) ->
+    % Convert string to binary
+    load_model(list_to_binary(ModelPath));
+load_model(ModelPath) when is_binary(ModelPath) ->
+    % Call the NIF with binary path
+    load_model_nif(ModelPath);
+load_model(_) ->
+    {error, <<"Model path must be a string or binary">>}.
+
+%% Internal NIF function - matches C++ function table
+load_model_nif(_ModelPath) ->
     erlang:nif_error("NIF library not loaded").
 
 %%--------------------------------------------------------------------

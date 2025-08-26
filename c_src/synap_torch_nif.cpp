@@ -1030,7 +1030,7 @@ extern "C" {
      * ERL_NIF_DIRTY_JOB_CPU_BOUND flag for compute-intensive operations
      */
     static ErlNifFunc nif_funcs[] = {
-        {"load_model", 1, load_model_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"load_model_nif", 1, load_model_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"unload_model", 1, unload_model_nif, 0},
         {"get_model_info", 1, get_model_info_nif, 0},
         {"create_tensor", 2, create_tensor_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},

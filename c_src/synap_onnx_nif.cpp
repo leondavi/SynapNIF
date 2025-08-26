@@ -10,6 +10,7 @@
  * 5. Resource management for models and sessions
  */
 
+#include "config.h"
 #include <erl_nif.h>
 #include <cstring>
 #include <string>
@@ -17,7 +18,7 @@
 #include <vector>
 
 #ifdef USE_ONNX
-#include <onnxruntime_cxx_api.h>
+#include <onnxruntime/onnxruntime_cxx_api.h>
 #endif
 
 // Resource types for ONNX objects
@@ -417,7 +418,7 @@ extern "C" {
      * This table MUST match the -export declarations in synap_onnx_nif.erl
      */
     static ErlNifFunc nif_funcs[] = {
-        {"load_model", 1, load_model_nif, 0},
+        {"load_model_nif", 1, load_model_nif, 0},
         {"unload_model", 1, unload_model_nif, 0},
         {"get_model_info", 1, get_model_info_nif, 0},
         {"create_session", 2, create_session_nif, 0},
