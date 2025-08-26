@@ -13,11 +13,11 @@ test_async() ->
     end,
     
     % Test dirty NIF model loading (already async due to ERL_NIF_DIRTY_JOB_CPU_BOUND)
-    case synapnif:load_model("nonexistent_model.pt", pytorch) of
+    case synapnif:load_model(torch, <<"nonexistent_model.pt">>) of
         {ok, ModelRef} ->
             io:format("✓ Dirty NIF model loading successful: ~p~n", [ModelRef]);
         {error, Reason2} ->
-            io:format("✗ Dirty NIF model loading failed (expected): ~p~n", [Reason2])
+            io:format("✗ Dirty NIF model loading failed (expected file not found): ~p~n", [Reason2])
     end,
     
     % Test PyTorch version (synchronous function)
