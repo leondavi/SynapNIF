@@ -10,6 +10,7 @@
  * 5. Resource management for models and tensors
  */
 
+#include "config.h"
 #include <erl_nif.h>
 #include <cstring>
 #include <string>
