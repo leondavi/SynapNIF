@@ -257,29 +257,31 @@ get_example_by_number() {
         1) echo "simple_torch" ;;
         2) echo "simple_onnx" ;;
         3) echo "mnist_onnx" ;;
-        4) echo "tensor_operations" ;;
-        5) echo "tensor_compare" ;;
-        6) echo "torch_tensor" ;;
-        7) echo "torch_operations" ;;
-        8) echo "onnx_tensor" ;;
-        9) echo "onnx_operations" ;;
-        10) echo "backend_compare" ;;
-        11) echo "benchmark" ;;
-        12) echo "dqn_cartpole" ;;
-        13) echo "ppo_lunar" ;;
-        14) echo "a3c_atari" ;;
-        15) echo "multi_agent" ;;
-        16) echo "curriculum" ;;
-        17) echo "bert_sentiment" ;;
-        18) echo "gpt_generation" ;;
-        19) echo "transformer_translation" ;;
-        20) echo "vision_transformer" ;;
-        21) echo "bert_qa" ;;
-        22) echo "custom_transformer" ;;
-        23) echo "all_basic" ;;
-        24) echo "all_rl" ;;
-        25) echo "all_transformer" ;;
-        26) echo "build" ;;
+        4) echo "mnist_torch" ;;
+        5) echo "tensor_operations" ;;
+        6) echo "tensor_compare" ;;
+        7) echo "torch_tensor" ;;
+        8) echo "torch_operations" ;;
+        9) echo "onnx_tensor" ;;
+        10) echo "onnx_operations" ;;
+        11) echo "backend_compare" ;;
+        12) echo "benchmark" ;;
+        12) echo "benchmark" ;;
+        13) echo "dqn_cartpole" ;;
+        14) echo "ppo_lunar" ;;
+        15) echo "a3c_atari" ;;
+        16) echo "multi_agent" ;;
+        17) echo "curriculum" ;;
+        18) echo "bert_sentiment" ;;
+        19) echo "gpt_generation" ;;
+        20) echo "transformer_translation" ;;
+        21) echo "vision_transformer" ;;
+        22) echo "bert_qa" ;;
+        23) echo "custom_transformer" ;;
+        24) echo "all_basic" ;;
+        25) echo "all_rl" ;;
+        26) echo "all_transformer" ;;
+        27) echo "build" ;;
         0) echo "exit" ;;
         *) echo "" ;;
     esac
@@ -429,7 +431,7 @@ main() {
     if [[ $# -eq 0 ]]; then
         while true; do
             show_menu
-            echo -n "Please select an option (0-26) or enter example name: "
+            echo -n "Please select an option (0-27) or enter example name: "
             read -r choice
             
             # Try to resolve the input (could be number or name)
@@ -450,7 +452,7 @@ main() {
                 read -r
             else
                 error "Invalid option: $choice"
-                info "Please enter a number (0-26) or a valid example name"
+                info "Please enter a number (0-27) or a valid example name"
                 echo -n "Press Enter to continue..."
                 read -r
             fi

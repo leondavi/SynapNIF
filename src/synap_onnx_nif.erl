@@ -35,6 +35,11 @@
     get_input_shape/2,
     get_output_shape/2,
     
+    % Tensor operations
+    create_tensor/3,
+    tensor_to_list/1,
+    tensor_shape/1,
+    
     % Utilities
     test_onnx/0,
     get_onnx_version/0
@@ -176,6 +181,30 @@ test_onnx() ->
 %%--------------------------------------------------------------------
 -spec get_onnx_version() -> {ok, binary()} | {error, binary()}.
 get_onnx_version() ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Create ONNX tensor from data and shape
+%% @spec create_tensor(list(), list(), atom()) -> {ok, reference()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec create_tensor(list(), list(), atom()) -> {ok, reference()} | {error, binary()}.
+create_tensor(_Data, _Shape, _DataType) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Convert ONNX tensor to list
+%% @spec tensor_to_list(reference()) -> {ok, list()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec tensor_to_list(reference()) -> {ok, list()} | {error, binary()}.
+tensor_to_list(_TensorRef) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Get ONNX tensor shape
+%% @spec tensor_shape(reference()) -> {ok, list()} | {error, binary()}
+%%--------------------------------------------------------------------
+-spec tensor_shape(reference()) -> {ok, list()} | {error, binary()}.
+tensor_shape(_TensorRef) ->
     erlang:nif_error("NIF library not loaded").
 
 %%%===================================================================

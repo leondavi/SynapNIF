@@ -192,13 +192,20 @@ idle({call, From}, get_model_info, Data = #data{backend = Backend, model_loaded 
     {keep_state, Data, [{reply, From, Info}]};
 
 idle({call, From}, {create_tensor, Shape}, Data = #data{backend = Backend}) ->
-    Result = synapnif:create_tensor(Backend, Shape),
+    Result = case Backend of
+        torch -> synapnif:create_zeros_tensor(Shape);
+        onnx -> 
+            % Calculate total size and create zeros data for ONNX
+            Size = lists:foldl(fun(Dim, Acc) -> Dim * Acc end, 1, Shape),
+            ZerosData = lists:duplicate(Size, 0.0),
+            synapnif:onnx_create_tensor(ZerosData, Shape, float32)
+    end,
     {keep_state, Data, [{reply, From, Result}]};
 
 idle({call, From}, {create_tensor_from_data, DataList, Shape}, Data = #data{backend = Backend}) ->
     Result = case Backend of
         torch -> synapnif:torch_create_tensor_from_list(DataList, Shape);
-        onnx -> synapnif:onnx_create_tensor_from_list(DataList, Shape)
+        onnx -> synapnif:onnx_create_tensor(DataList, Shape, float32)
     end,
     {keep_state, Data, [{reply, From, Result}]};
 
@@ -224,13 +231,20 @@ loading({call, From}, get_model_info, Data = #data{backend = Backend, prediction
     {keep_state, Data, [{reply, From, Info}]};
 
 loading({call, From}, {create_tensor, Shape}, Data = #data{backend = Backend}) ->
-    Result = synapnif:create_tensor(Backend, Shape),
+    Result = case Backend of
+        torch -> synapnif:create_zeros_tensor(Shape);
+        onnx -> 
+            % Calculate total size and create zeros data for ONNX
+            Size = lists:foldl(fun(Dim, Acc) -> Dim * Acc end, 1, Shape),
+            ZerosData = lists:duplicate(Size, 0.0),
+            synapnif:onnx_create_tensor(ZerosData, Shape, float32)
+    end,
     {keep_state, Data, [{reply, From, Result}]};
 
 loading({call, From}, {create_tensor_from_data, DataList, Shape}, Data = #data{backend = Backend}) ->
     Result = case Backend of
         torch -> synapnif:torch_create_tensor_from_list(DataList, Shape);
-        onnx -> synapnif:onnx_create_tensor_from_list(DataList, Shape)
+        onnx -> synapnif:onnx_create_tensor(DataList, Shape, float32)
     end,
     {keep_state, Data, [{reply, From, Result}]};
 
@@ -307,13 +321,20 @@ ready({call, From}, get_model_info, Data = #data{backend = Backend, model_loaded
     {keep_state, Data, [{reply, From, Info}]};
 
 ready({call, From}, {create_tensor, Shape}, Data = #data{backend = Backend}) ->
-    Result = synapnif:create_tensor(Backend, Shape),
+    Result = case Backend of
+        torch -> synapnif:create_zeros_tensor(Shape);
+        onnx -> 
+            % Calculate total size and create zeros data for ONNX
+            Size = lists:foldl(fun(Dim, Acc) -> Dim * Acc end, 1, Shape),
+            ZerosData = lists:duplicate(Size, 0.0),
+            synapnif:onnx_create_tensor(ZerosData, Shape, float32)
+    end,
     {keep_state, Data, [{reply, From, Result}]};
 
 ready({call, From}, {create_tensor_from_data, DataList, Shape}, Data = #data{backend = Backend}) ->
     Result = case Backend of
         torch -> synapnif:torch_create_tensor_from_list(DataList, Shape);
-        onnx -> synapnif:onnx_create_tensor_from_list(DataList, Shape)
+        onnx -> synapnif:onnx_create_tensor(DataList, Shape, float32)
     end,
     {keep_state, Data, [{reply, From, Result}]};
 

@@ -25,6 +25,7 @@
 // Resource types for ONNX objects
 static ErlNifResourceType* ONNX_MODEL_RESOURCE = nullptr;
 static ErlNifResourceType* ONNX_SESSION_RESOURCE = nullptr;
+static ErlNifResourceType* ONNX_TENSOR_RESOURCE = nullptr;
 
 // Resource structures
 struct OnnxModelResource {
@@ -42,6 +43,16 @@ struct OnnxSessionResource {
 #ifdef USE_ONNX
     std::unique_ptr<Ort::Session> session;
     std::unique_ptr<Ort::Env> env;
+#else
+    void* placeholder;
+#endif
+    bool is_valid = false;
+};
+
+struct OnnxTensorResource {
+#ifdef USE_ONNX
+    std::unique_ptr<Ort::Value> tensor;
+    float* data = nullptr;  // For cleanup
 #else
     void* placeholder;
 #endif
@@ -80,6 +91,16 @@ extern "C" {
         (void)env;
         OnnxSessionResource* session = static_cast<OnnxSessionResource*>(obj);
         session->~OnnxSessionResource();
+    }
+
+    static void onnx_tensor_destructor(ErlNifEnv* env, void* obj) {
+        (void)env;
+        OnnxTensorResource* tensor = static_cast<OnnxTensorResource*>(obj);
+        if (tensor->data) {
+            delete[] tensor->data;
+            tensor->data = nullptr;
+        }
+        tensor->~OnnxTensorResource();
     }
 
     /*
@@ -644,6 +665,195 @@ extern "C" {
     }
 
     /*
+     * create_tensor/3 - Create ONNX tensor from data and shape
+     * Args: Data (list), Shape (list), DataType (atom)
+     * Returns: {ok, TensorRef} | {error, Reason}
+     */
+    static ERL_NIF_TERM create_tensor_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+        if (argc != 3) {
+            return enif_make_badarg(env);
+        }
+
+#ifndef USE_ONNX
+        return make_error(env, "ONNX support not compiled");
+#else
+        try {
+            // Parse data list
+            ERL_NIF_TERM data_list = argv[0];
+            ERL_NIF_TERM shape_list = argv[1];
+            
+            unsigned int data_length;
+            if (!enif_get_list_length(env, data_list, &data_length)) {
+                return make_error(env, "Invalid data list");
+            }
+
+            unsigned int shape_length;
+            if (!enif_get_list_length(env, shape_list, &shape_length)) {
+                return make_error(env, "Invalid shape list");
+            }
+
+            // Extract data
+            std::vector<float> data_vec;
+            data_vec.reserve(data_length);
+            
+            ERL_NIF_TERM head, tail = data_list;
+            while (enif_get_list_cell(env, tail, &head, &tail)) {
+                double value;
+                if (!enif_get_double(env, head, &value)) {
+                    return make_error(env, "Invalid data element");
+                }
+                data_vec.push_back(static_cast<float>(value));
+            }
+
+            // Extract shape
+            std::vector<int64_t> shape_vec;
+            shape_vec.reserve(shape_length);
+            
+            tail = shape_list;
+            while (enif_get_list_cell(env, tail, &head, &tail)) {
+                long value;
+                if (!enif_get_long(env, head, &value)) {
+                    return make_error(env, "Invalid shape element");
+                }
+                shape_vec.push_back(static_cast<int64_t>(value));
+            }
+
+            // Calculate total size
+            size_t total_size = 1;
+            for (auto dim : shape_vec) {
+                total_size *= dim;
+            }
+
+            if (total_size != data_vec.size()) {
+                return make_error(env, "Data size doesn't match shape");
+            }
+
+            // Create ONNX tensor
+            Ort::MemoryInfo memory_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+            
+            // Allocate memory for tensor data
+            float* tensor_data = new float[data_vec.size()];
+            std::copy(data_vec.begin(), data_vec.end(), tensor_data);
+
+            auto tensor_value = Ort::Value::CreateTensor<float>(
+                memory_info, tensor_data, data_vec.size(), shape_vec.data(), shape_vec.size()
+            );
+
+            // Create resource to hold the tensor
+            OnnxTensorResource* tensor_res = (OnnxTensorResource*)enif_alloc_resource(ONNX_TENSOR_RESOURCE, sizeof(OnnxTensorResource));
+            if (!tensor_res) {
+                delete[] tensor_data;
+                return make_error(env, "Failed to allocate tensor resource");
+            }
+
+            new (tensor_res) OnnxTensorResource();
+            tensor_res->tensor = std::make_unique<Ort::Value>(std::move(tensor_value));
+            tensor_res->data = tensor_data;  // Store pointer for cleanup
+
+            ERL_NIF_TERM tensor_term = enif_make_resource(env, tensor_res);
+            enif_release_resource(tensor_res);
+
+            return make_ok(env, tensor_term);
+
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
+#endif
+    }
+
+    /*
+     * tensor_to_list/1 - Convert ONNX tensor to list
+     * Args: TensorRef (resource)
+     * Returns: {ok, DataList} | {error, Reason}
+     */
+    static ERL_NIF_TERM tensor_to_list_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+        if (argc != 1) {
+            return enif_make_badarg(env);
+        }
+
+#ifndef USE_ONNX
+        return make_error(env, "ONNX support not compiled");
+#else
+        try {
+            OnnxTensorResource* tensor_res;
+            if (!enif_get_resource(env, argv[0], ONNX_TENSOR_RESOURCE, (void**)&tensor_res)) {
+                return make_error(env, "Invalid tensor reference");
+            }
+
+            if (!tensor_res->tensor) {
+                return make_error(env, "Tensor is null");
+            }
+
+            // Get tensor info
+            auto type_info = tensor_res->tensor->GetTensorTypeAndShapeInfo();
+            auto shape = type_info.GetShape();
+            size_t element_count = type_info.GetElementCount();
+
+            // Get data pointer
+            float* data = tensor_res->tensor->GetTensorMutableData<float>();
+
+            // Convert to Erlang list
+            std::vector<ERL_NIF_TERM> data_terms;
+            data_terms.reserve(element_count);
+
+            for (size_t i = 0; i < element_count; ++i) {
+                data_terms.push_back(enif_make_double(env, static_cast<double>(data[i])));
+            }
+
+            ERL_NIF_TERM data_list = enif_make_list_from_array(env, data_terms.data(), data_terms.size());
+            return make_ok(env, data_list);
+
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
+#endif
+    }
+
+    /*
+     * tensor_shape/1 - Get ONNX tensor shape
+     * Args: TensorRef (resource)
+     * Returns: {ok, ShapeList} | {error, Reason}
+     */
+    static ERL_NIF_TERM tensor_shape_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+        if (argc != 1) {
+            return enif_make_badarg(env);
+        }
+
+#ifndef USE_ONNX
+        return make_error(env, "ONNX support not compiled");
+#else
+        try {
+            OnnxTensorResource* tensor_res;
+            if (!enif_get_resource(env, argv[0], ONNX_TENSOR_RESOURCE, (void**)&tensor_res)) {
+                return make_error(env, "Invalid tensor reference");
+            }
+
+            if (!tensor_res->tensor) {
+                return make_error(env, "Tensor is null");
+            }
+
+            // Get tensor shape
+            auto type_info = tensor_res->tensor->GetTensorTypeAndShapeInfo();
+            auto shape = type_info.GetShape();
+
+            // Convert to Erlang list
+            std::vector<ERL_NIF_TERM> shape_terms;
+            shape_terms.reserve(shape.size());
+
+            for (auto dim : shape) {
+                shape_terms.push_back(enif_make_long(env, static_cast<long>(dim)));
+            }
+
+            ERL_NIF_TERM shape_list = enif_make_list_from_array(env, shape_terms.data(), shape_terms.size());
+            return make_ok(env, shape_list);
+
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
+#endif
+    }
+
+    /*
      * Function table - CRITICAL: Must match Erlang exports exactly!
      * This table MUST match the -export declarations in synap_onnx_nif.erl
      */
@@ -660,7 +870,10 @@ extern "C" {
         {"get_input_shape", 2, get_input_shape_nif, 0},
         {"get_output_shape", 2, get_output_shape_nif, 0},
         {"test_onnx", 0, test_onnx_nif, 0},
-        {"get_onnx_version", 0, get_onnx_version_nif, 0}
+        {"get_onnx_version", 0, get_onnx_version_nif, 0},
+        {"create_tensor", 3, create_tensor_nif, 0},
+        {"tensor_to_list", 1, tensor_to_list_nif, 0},
+        {"tensor_shape", 1, tensor_shape_nif, 0}
     };
 
     /*
@@ -687,7 +900,12 @@ extern "C" {
             (ErlNifResourceFlags)(ERL_NIF_RT_CREATE | ERL_NIF_RT_TAKEOVER), NULL
         );
 
-        return (ONNX_MODEL_RESOURCE && ONNX_SESSION_RESOURCE) ? 0 : 1;
+        ONNX_TENSOR_RESOURCE = enif_open_resource_type(
+            env, NULL, "onnx_tensor", onnx_tensor_destructor,
+            (ErlNifResourceFlags)(ERL_NIF_RT_CREATE | ERL_NIF_RT_TAKEOVER), NULL
+        );
+
+        return (ONNX_MODEL_RESOURCE && ONNX_SESSION_RESOURCE && ONNX_TENSOR_RESOURCE) ? 0 : 1;
     }
 
     /*

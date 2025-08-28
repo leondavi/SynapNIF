@@ -24,12 +24,20 @@
     % Tensor operations (PyTorch)
     create_tensor/2,
     create_tensor_async/2,
+    create_zeros_tensor/1,
     tensor_shape/1,
     tensor_data/1,
     tensor_add/2,
     tensor_mul/2,
     tensor_div/2,
     tensor_sub/2,
+    
+    % ONNX tensor operations
+    onnx_create_tensor/3,
+    onnx_tensor_to_list/1,
+    onnx_tensor_shape/1,
+    torch_to_onnx_tensor/1,
+    onnx_to_torch_tensor/1,
     
     % PyTorch training operations
     torch_train/5,
@@ -178,6 +186,18 @@ create_tensor(Data, Shape) ->
     synap_torch_nif:create_tensor(Data, Shape).
 
 %%--------------------------------------------------------------------
+%% @doc Create a tensor filled with zeros
+%% @spec create_zeros_tensor(Shape :: list()) -> 
+%%       {ok, TensorRef :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec create_zeros_tensor(list()) -> {ok, reference()} | {error, binary()}.
+create_zeros_tensor(Shape) ->
+    % Calculate total size and create zeros data
+    Size = lists:foldl(fun(Dim, Acc) -> Dim * Acc end, 1, Shape),
+    ZerosData = lists:duplicate(Size, 0.0),
+    synap_torch_nif:create_tensor(ZerosData, Shape, float32).
+
+%%--------------------------------------------------------------------
 %% @doc Get tensor shape (PyTorch backend)
 %% @spec tensor_shape(TensorRef :: reference()) -> 
 %%       {ok, Shape :: list()} | {error, Reason :: binary()}
@@ -194,6 +214,71 @@ tensor_shape(TensorRef) ->
 -spec tensor_data(reference()) -> {ok, list()} | {error, binary()}.
 tensor_data(TensorRef) ->
     synap_torch_nif:tensor_data(TensorRef).
+
+%%--------------------------------------------------------------------
+%% @doc Create ONNX tensor from data and shape
+%% @spec onnx_create_tensor(Data :: list(), Shape :: list(), DataType :: atom()) -> 
+%%       {ok, TensorRef :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec onnx_create_tensor(list(), list(), atom()) -> {ok, reference()} | {error, binary()}.
+onnx_create_tensor(Data, Shape, DataType) ->
+    synap_onnx_nif:create_tensor(Data, Shape, DataType).
+
+%%--------------------------------------------------------------------
+%% @doc Convert ONNX tensor to list
+%% @spec onnx_tensor_to_list(TensorRef :: reference()) -> 
+%%       {ok, Data :: list()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec onnx_tensor_to_list(reference()) -> {ok, list()} | {error, binary()}.
+onnx_tensor_to_list(TensorRef) ->
+    synap_onnx_nif:tensor_to_list(TensorRef).
+
+%%--------------------------------------------------------------------
+%% @doc Get ONNX tensor shape
+%% @spec onnx_tensor_shape(TensorRef :: reference()) -> 
+%%       {ok, Shape :: list()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec onnx_tensor_shape(reference()) -> {ok, list()} | {error, binary()}.
+onnx_tensor_shape(TensorRef) ->
+    synap_onnx_nif:tensor_shape(TensorRef).
+
+%%--------------------------------------------------------------------
+%% @doc Convert PyTorch tensor to ONNX tensor
+%% @spec torch_to_onnx_tensor(TorchTensorRef :: reference()) -> 
+%%       {ok, ONNXTensorRef :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec torch_to_onnx_tensor(reference()) -> {ok, reference()} | {error, binary()}.
+torch_to_onnx_tensor(TorchTensorRef) ->
+    case synap_torch_nif:tensor_to_list(TorchTensorRef) of
+        {ok, Data} ->
+            case synap_torch_nif:tensor_shape(TorchTensorRef) of
+                {ok, Shape} ->
+                    synap_onnx_nif:create_tensor(Data, Shape, float32);
+                {error, Reason} ->
+                    {error, Reason}
+            end;
+        {error, Reason} ->
+            {error, Reason}
+    end.
+
+%%--------------------------------------------------------------------
+%% @doc Convert ONNX tensor to PyTorch tensor
+%% @spec onnx_to_torch_tensor(ONNXTensorRef :: reference()) -> 
+%%       {ok, TorchTensorRef :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec onnx_to_torch_tensor(reference()) -> {ok, reference()} | {error, binary()}.
+onnx_to_torch_tensor(ONNXTensorRef) ->
+    case synap_onnx_nif:tensor_to_list(ONNXTensorRef) of
+        {ok, Data} ->
+            case synap_onnx_nif:tensor_shape(ONNXTensorRef) of
+                {ok, Shape} ->
+                    synap_torch_nif:create_tensor(Data, Shape, float32);
+                {error, Reason} ->
+                    {error, Reason}
+            end;
+        {error, Reason} ->
+            {error, Reason}
+    end.
 
 %%--------------------------------------------------------------------
 %% @doc Get reference to PyTorch NIF module

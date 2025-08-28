@@ -18,10 +18,10 @@ test_torch_tensors() ->
     io:format("~n--- PyTorch Tensors ---~n"),
     
     %% Create various tensors
-    {ok, T1} = torch_tensor:zeros([2, 3]),
-    {ok, T2} = torch_tensor:ones([2, 3]),
-    {ok, T3} = torch_tensor:rand([2, 3]),
-    {ok, T4} = torch_tensor:from_list([1.5, 2.5, 3.5, 4.5, 5.5, 6.5], [2, 3]),
+    {ok, T1} = synap_torch_nif:create_tensor([0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [2, 3], float32),
+    {ok, T2} = synap_torch_nif:create_tensor([1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [2, 3], float32),
+    {ok, T3} = synap_torch_nif:create_tensor([0.1, 0.2, 0.3, 0.4, 0.5, 0.6], [2, 3], float32),
+    {ok, T4} = synap_torch_nif:create_tensor([1.5, 2.5, 3.5, 4.5, 5.5, 6.5], [2, 3], float32),
     
     %% Show tensor information
     show_tensor_info("Zeros tensor", T1, torch),
@@ -32,11 +32,11 @@ test_torch_tensors() ->
 test_onnx_tensors() ->
     io:format("~n--- ONNX Tensors ---~n"),
     
-    %% Create various tensors
-    {ok, T1} = onnx_tensor:zeros([2, 3]),
-    {ok, T2} = onnx_tensor:ones([2, 3]),
-    {ok, T3} = onnx_tensor:rand([2, 3]),
-    {ok, T4} = onnx_tensor:from_list([1.5, 2.5, 3.5, 4.5, 5.5, 6.5], [2, 3]),
+    %% Create various tensors using ONNX
+    {ok, T1} = synap_onnx_nif:create_tensor([0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [2, 3], float32),
+    {ok, T2} = synap_onnx_nif:create_tensor([1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [2, 3], float32),
+    {ok, T3} = synap_onnx_nif:create_tensor([0.1, 0.2, 0.3, 0.4, 0.5, 0.6], [2, 3], float32),
+    {ok, T4} = synap_onnx_nif:create_tensor([1.5, 2.5, 3.5, 4.5, 5.5, 6.5], [2, 3], float32),
     
     %% Show tensor information
     show_tensor_info("Zeros tensor", T1, onnx),
@@ -45,21 +45,24 @@ test_onnx_tensors() ->
     show_tensor_info("Custom tensor", T4, onnx).
 
 show_tensor_info(Name, Tensor, Backend) ->
-    Module = case Backend of
-        torch -> torch_tensor;
-        onnx -> onnx_tensor
-    end,
-    
-    {ok, Shape} = Module:shape(Tensor),
-    {ok, Size} = Module:size(Tensor),
-    {ok, DataType} = Module:dtype(Tensor),
-    {ok, Data} = Module:to_list(Tensor),
-    
-    io:format("~s:~n", [Name]),
-    io:format("  Shape: ~p~n", [Shape]),
-    io:format("  Size: ~p~n", [Size]),
-    io:format("  Data Type: ~p~n", [DataType]),
-    io:format("  Data: ~p~n", [Data]).
+    case Backend of
+        torch ->
+            {ok, Shape} = synap_torch_nif:tensor_shape(Tensor),
+            {ok, Data} = synap_torch_nif:tensor_to_list(Tensor),
+            
+            io:format("~s:~n", [Name]),
+            io:format("  Shape: ~p~n", [Shape]),
+            io:format("  Data Type: float32~n"),
+            io:format("  Data: ~p~n", [Data]);
+        onnx ->
+            {ok, Shape} = synap_onnx_nif:tensor_shape(Tensor),
+            {ok, Data} = synap_onnx_nif:tensor_to_list(Tensor),
+            
+            io:format("~s:~n", [Name]),
+            io:format("  Shape: ~p~n", [Shape]),
+            io:format("  Data Type: float32~n"),
+            io:format("  Data: ~p~n", [Data])
+    end.
 
 compare_backends() ->
     io:format("~n--- Backend Comparison ---~n"),
@@ -68,14 +71,14 @@ compare_backends() ->
     Data = [1.0, 2.0, 3.0, 4.0],
     Shape = [2, 2],
     
-    {ok, TorchTensor} = torch_tensor:from_list(Data, Shape),
-    {ok, ONNXTensor} = onnx_tensor:from_list(Data, Shape),
+    {ok, TorchTensor} = synap_torch_nif:create_tensor(Data, Shape, float32),
+    {ok, ONNXTensor} = synap_onnx_nif:create_tensor(Data, Shape, float32),
     
     io:format("Created identical tensors in both backends~n"),
     
     %% Compare data
-    {ok, TorchData} = torch_tensor:to_list(TorchTensor),
-    {ok, ONNXData} = onnx_tensor:to_list(ONNXTensor),
+    {ok, TorchData} = synap_torch_nif:tensor_to_list(TorchTensor),
+    {ok, ONNXData} = synap_onnx_nif:tensor_to_list(ONNXTensor),
     
     io:format("PyTorch data: ~p~n", [TorchData]),
     io:format("ONNX data: ~p~n", [ONNXData]),
@@ -86,10 +89,56 @@ compare_backends() ->
     end,
     
     %% Compare shapes
-    {ok, TorchShape} = torch_tensor:shape(TorchTensor),
-    {ok, ONNXShape} = onnx_tensor:shape(ONNXTensor),
+    {ok, TorchShape} = synap_torch_nif:tensor_shape(TorchTensor),
+    {ok, ONNXShape} = synap_onnx_nif:tensor_shape(ONNXTensor),
     
     case TorchShape =:= ONNXShape of
         true -> io:format("✓ Shapes match between backends~n");
         false -> io:format("✗ Shapes differ between backends~n")
+    end,
+    
+    io:format("~n--- Tensor Operations ---~n"),
+    
+    %% Test basic operations (PyTorch only for now)
+    {ok, T1} = synap_torch_nif:create_tensor([1.0, 2.0], [2, 1], float32),
+    {ok, T2} = synap_torch_nif:create_tensor([3.0, 4.0], [2, 1], float32),
+    
+    case synap_torch_nif:add(T1, T2) of
+        {ok, AddResult} ->
+            {ok, AddData} = synap_torch_nif:tensor_to_list(AddResult),
+            io:format("Addition [1,2] + [3,4] = ~p~n", [AddData]);
+        {error, AddReason} ->
+            io:format("Addition failed: ~p~n", [AddReason])
+    end,
+    
+    %% Test reshaping (PyTorch only for now)
+    {ok, OriginalTensor} = synap_torch_nif:create_tensor([1.0, 2.0, 3.0, 4.0], [4], float32),
+    case synap_torch_nif:reshape(OriginalTensor, [2, 2]) of
+        {ok, ReshapedTensor} ->
+            {ok, ReshapedData} = synap_torch_nif:tensor_to_list(ReshapedTensor),
+            {ok, ReshapedShape} = synap_torch_nif:tensor_shape(ReshapedTensor),
+            io:format("Reshaped [4] -> [2,2]: ~p (shape: ~p)~n", [ReshapedData, ReshapedShape]);
+        {error, ReshapeReason} ->
+            io:format("Reshape failed: ~p~n", [ReshapeReason])
+    end,
+    
+    %% Test tensor conversions
+    io:format("~n--- Tensor Conversions ---~n"),
+    
+    %% Convert PyTorch tensor to ONNX tensor
+    case synapnif:torch_to_onnx_tensor(TorchTensor) of
+        {ok, ConvertedONNXTensor} ->
+            {ok, ConvertedData} = synapnif:onnx_tensor_to_list(ConvertedONNXTensor),
+            io:format("PyTorch -> ONNX conversion: ~p~n", [ConvertedData]);
+        {error, ConvertReason} ->
+            io:format("PyTorch -> ONNX conversion failed: ~p~n", [ConvertReason])
+    end,
+    
+    %% Convert ONNX tensor to PyTorch tensor
+    case synapnif:onnx_to_torch_tensor(ONNXTensor) of
+        {ok, ConvertedTorchTensor} ->
+            {ok, ConvertedData2} = synap_torch_nif:tensor_to_list(ConvertedTorchTensor),
+            io:format("ONNX -> PyTorch conversion: ~p~n", [ConvertedData2]);
+        {error, ConvertReason2} ->
+            io:format("ONNX -> PyTorch conversion failed: ~p~n", [ConvertReason2])
     end.
