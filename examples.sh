@@ -5,6 +5,18 @@
 
 set -e  # Exit on error
 
+# Check for quiet mode (suppress ONNX warnings by redirecting stderr)
+QUIET_MODE=false
+if [[ "$1" == "--quiet" || "$1" == "-q" ]]; then
+    QUIET_MODE=true
+    shift
+fi
+
+# Suppress ONNX schema registration warnings
+export ORT_LOGGING_LEVEL=3  # ERROR level only
+export ONNX_ML_TOOLS_ROOT=""
+export GLOG_minloglevel=3
+
 # Ensure bash is used for associative arrays
 if [ -z "$BASH_VERSION" ]; then
     exec bash "$0" "$@"
@@ -127,12 +139,23 @@ EOF
     # Make script executable and run it
     chmod +x "$temp_script"
     
-    if escript "$temp_script"; then
-        log "Example '$description' completed successfully"
+    # Run with or without stderr suppression based on quiet mode
+    if [[ "$QUIET_MODE" == "true" ]]; then
+        if escript "$temp_script" 2>/dev/null; then
+            log "Example '$description' completed successfully"
+        else
+            error "Example '$description' failed"
+            rm -f "$temp_script"
+            return 1
+        fi
     else
-        error "Example '$description' failed"
-        rm -f "$temp_script"
-        return 1
+        if escript "$temp_script"; then
+            log "Example '$description' completed successfully"
+        else
+            error "Example '$description' failed"
+            rm -f "$temp_script"
+            return 1
+        fi
     fi
     
     rm -f "$temp_script"
@@ -140,7 +163,7 @@ EOF
 
 # Define all available examples using regular arrays for compatibility
 EXAMPLE_NAMES=(
-    "simple_torch" "simple_onnx" "mnist_onnx" "tensor_operations" "tensor_compare"
+    "simple_torch" "simple_onnx" "mnist_onnx" "mnist_torch" "tensor_operations" "tensor_compare"
     "torch_tensor" "torch_operations" "onnx_tensor" "onnx_operations" 
     "backend_compare" "benchmark"
     "dqn_cartpole" "ppo_lunar" "a3c_atari" "multi_agent" "curriculum"
@@ -149,7 +172,7 @@ EXAMPLE_NAMES=(
 )
 
 EXAMPLE_MODULES=(
-    "simple_torch:run" "simple_onnx:run" "mnist_onnx_example:run" "tensor_operations:run" "tensor_operations:compare_backends"
+    "simple_torch:run" "simple_onnx:run" "mnist_onnx_example:run" "mnist_torch_example:run" "tensor_operations:run" "tensor_operations:compare_backends"
     "torch_example:simple_tensor_example" "torch_example:tensor_operations_example"
     "onnx_example:simple_tensor_example" "onnx_example:tensor_operations_example"
     "common_example:compare_backends" "common_example:benchmark_tensors"
@@ -162,7 +185,7 @@ EXAMPLE_MODULES=(
 
 EXAMPLE_DESCRIPTIONS=(
     "Simple PyTorch tensor operations" "Simple ONNX tensor operations"
-    "MNIST digit classification with real ONNX model"
+    "MNIST digit classification with real ONNX model" "MNIST digit classification with PyTorch tensors"
     "Advanced tensor operations comparison" "Compare PyTorch and ONNX tensor operations"
     "PyTorch tensor creation and manipulation" "PyTorch tensor mathematical operations"
     "ONNX tensor creation and manipulation" "ONNX tensor mathematical operations"
@@ -185,43 +208,46 @@ show_menu() {
     echo "  1) simple_torch          - Simple PyTorch tensor operations"
     echo "  2) simple_onnx           - Simple ONNX tensor operations"
     echo "  3) mnist_onnx            - MNIST digit classification with real ONNX model"
-    echo "  4) tensor_operations     - Advanced tensor operations comparison"
-    echo "  5) tensor_compare        - Compare PyTorch and ONNX tensor operations"
+    echo "  4) mnist_torch           - MNIST digit classification with PyTorch tensors"
+    echo "  5) tensor_operations     - Advanced tensor operations comparison"
+    echo "  6) tensor_compare        - Compare PyTorch and ONNX tensor operations"
     echo
     echo -e "${CYAN}Backend Examples:${NC}"
-    echo "  6) torch_tensor          - PyTorch tensor creation and manipulation"
-    echo "  7) torch_operations      - PyTorch tensor mathematical operations"
-    echo "  8) onnx_tensor           - ONNX tensor creation and manipulation"
-    echo "  9) onnx_operations       - ONNX tensor mathematical operations"
-    echo " 10) backend_compare       - Compare PyTorch and ONNX backends"
-    echo " 11) benchmark             - Benchmark tensor operations across backends"
+    echo "  7) torch_tensor          - PyTorch tensor creation and manipulation"
+    echo "  8) torch_operations      - PyTorch tensor mathematical operations"
+    echo "  9) onnx_tensor           - ONNX tensor creation and manipulation"
+    echo " 10) onnx_operations       - ONNX tensor mathematical operations"
+    echo " 11) backend_compare       - Compare PyTorch and ONNX backends"
+    echo " 12) benchmark             - Benchmark tensor operations across backends"
     echo
     echo -e "${CYAN}Reinforcement Learning Examples:${NC}"
-    echo " 12) dqn_cartpole          - Deep Q-Network training on CartPole"
-    echo " 13) ppo_lunar             - PPO training on Lunar Lander"
-    echo " 14) a3c_atari             - A3C training on Atari games"
-    echo " 15) multi_agent           - Multi-agent cooperation training"
-    echo " 16) curriculum            - Curriculum learning example"
+    echo " 13) dqn_cartpole          - Deep Q-Network training on CartPole"
+    echo " 14) ppo_lunar             - PPO training on Lunar Lander"
+    echo " 15) a3c_atari             - A3C training on Atari games"
+    echo " 16) multi_agent           - Multi-agent cooperation training"
+    echo " 17) curriculum            - Curriculum learning example"
     echo
     echo -e "${CYAN}Transformer Examples:${NC}"
-    echo " 17) bert_sentiment        - BERT fine-tuning for sentiment analysis"
-    echo " 18) gpt_generation        - GPT text generation example"
-    echo " 19) transformer_translation - Transformer model for translation"
-    echo " 20) vision_transformer    - Vision Transformer for image classification"
-    echo " 21) bert_qa               - BERT fine-tuning for question answering"
-    echo " 22) custom_transformer    - Custom transformer architecture example"
+    echo " 18) bert_sentiment        - BERT fine-tuning for sentiment analysis"
+    echo " 19) gpt_generation        - GPT text generation example"
+    echo " 20) transformer_translation - Transformer model for translation"
+    echo " 21) vision_transformer    - Vision Transformer for image classification"
+    echo " 22) bert_qa               - BERT fine-tuning for question answering"
+    echo " 23) custom_transformer    - Custom transformer architecture example"
     echo
     echo -e "${YELLOW}Special Options:${NC}"
-    echo " 23) all_basic             - Run all basic examples"
-    echo " 24) all_rl                - Run all reinforcement learning examples"
-    echo " 25) all_transformer       - Run all transformer examples"
-    echo " 26) build                 - Build the project only"
+    echo " 24) all_basic             - Run all basic examples"
+    echo " 25) all_rl                - Run all reinforcement learning examples"
+    echo " 26) all_transformer       - Run all transformer examples"
+    echo " 27) build                 - Build the project only"
     echo "  0) exit                  - Exit the program"
     echo
     echo -e "${CYAN}💡 Tip: You can also run examples directly from command line:${NC}"
-    echo "   $0 11                   # Same as selecting option 11"
+    echo "   $0 12                   # Same as selecting option 12"
     echo "   $0 dqn_cartpole        # Run by name directly"
     echo "   $0 all_rl             # Run all RL examples"
+    echo "   $0 --quiet 4           # Run example 4 without warnings"
+    echo "   $0 -q mnist_torch      # Run MNIST PyTorch example quietly"
     echo
 }
 

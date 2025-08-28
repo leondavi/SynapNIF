@@ -23,9 +23,15 @@
     
     % Tensor operations
     create_tensor/2,
+    create_tensor/3,
     create_tensor_from_list/2,
     tensor_shape/1,
     tensor_data/1,
+    tensor_to_list/1,
+    reshape/2,
+    matmul/2,
+    add/2,
+    softmax/2,
     tensor_add/2,
     tensor_mul/2,
     tensor_div/2,
@@ -164,6 +170,60 @@ tensor_shape(_TensorRef) ->
 %%--------------------------------------------------------------------
 -spec tensor_data(reference()) -> {ok, list()} | {error, binary()}.
 tensor_data(_TensorRef) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Create a tensor from data, shape, and dtype
+%% @spec create_tensor(Data :: list(), Shape :: list(), DType :: atom()) -> 
+%%       {ok, TensorRef :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec create_tensor(list(), list(), atom()) -> {ok, reference()} | {error, binary()}.
+create_tensor(_Data, _Shape, _DType) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Convert tensor to list
+%% @spec tensor_to_list(TensorRef :: reference()) -> 
+%%       {ok, Data :: list()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec tensor_to_list(reference()) -> {ok, list()} | {error, binary()}.
+tensor_to_list(_TensorRef) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Reshape tensor to new shape
+%% @spec reshape(TensorRef :: reference(), NewShape :: list()) -> 
+%%       {ok, ReshapedTensor :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec reshape(reference(), list()) -> {ok, reference()} | {error, binary()}.
+reshape(_TensorRef, _NewShape) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Matrix multiplication of two tensors
+%% @spec matmul(TensorA :: reference(), TensorB :: reference()) -> 
+%%       {ok, ResultTensor :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec matmul(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+matmul(_TensorA, _TensorB) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Add two tensors
+%% @spec add(TensorA :: reference(), TensorB :: reference()) -> 
+%%       {ok, ResultTensor :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec add(reference(), reference()) -> {ok, reference()} | {error, binary()}.
+add(_TensorA, _TensorB) ->
+    erlang:nif_error("NIF library not loaded").
+
+%%--------------------------------------------------------------------
+%% @doc Apply softmax to tensor along specified dimension
+%% @spec softmax(TensorRef :: reference(), Dim :: integer()) -> 
+%%       {ok, ResultTensor :: reference()} | {error, Reason :: binary()}
+%%--------------------------------------------------------------------
+-spec softmax(reference(), integer()) -> {ok, reference()} | {error, binary()}.
+softmax(_TensorRef, _Dim) ->
     erlang:nif_error("NIF library not loaded").
 
 %%--------------------------------------------------------------------

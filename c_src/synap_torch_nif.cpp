@@ -1025,6 +1025,362 @@ extern "C" {
     }
 
     /*
+     * create_tensor/3 - Create tensor from data, shape, and dtype
+     * Args: Data (list), Shape (list), DType (atom)
+     * Returns: {ok, TensorRef} | {error, Reason}
+     */
+    static ERL_NIF_TERM create_tensor_new_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+        if (argc != 3) {
+            return enif_make_badarg(env);
+        }
+
+#ifndef USE_PYTORCH
+        return make_error(env, "PyTorch support not compiled");
+#else
+        try {
+            // Parse data type
+            std::string dtype_str;
+            unsigned dtype_len;
+            if (!enif_get_atom_length(env, argv[2], &dtype_len, ERL_NIF_LATIN1)) {
+                return make_error(env, "Invalid dtype, must be atom");
+            }
+            dtype_str.resize(dtype_len);
+            if (!enif_get_atom(env, argv[2], &dtype_str[0], dtype_len + 1, ERL_NIF_LATIN1)) {
+                return make_error(env, "Failed to get dtype");
+            }
+
+            // Parse shape from list
+            std::vector<int64_t> shape;
+            ERL_NIF_TERM shape_list = argv[1];
+            ERL_NIF_TERM shape_head, shape_tail = shape_list;
+            
+            while (enif_get_list_cell(env, shape_tail, &shape_head, &shape_tail)) {
+                long dim;
+                if (!enif_get_long(env, shape_head, &dim) || dim <= 0) {
+                    return make_error(env, "Invalid shape dimension");
+                }
+                shape.push_back(static_cast<int64_t>(dim));
+            }
+            
+            if (shape.empty()) {
+                return make_error(env, "Shape cannot be empty");
+            }
+            
+            // Calculate total number of elements
+            int64_t total_elements = 1;
+            for (auto dim : shape) {
+                total_elements *= dim;
+            }
+            
+            // Parse data from list
+            std::vector<float> data;
+            ERL_NIF_TERM data_list = argv[0];
+            ERL_NIF_TERM data_head, data_tail = data_list;
+            
+            while (enif_get_list_cell(env, data_tail, &data_head, &data_tail)) {
+                double value;
+                if (!enif_get_double(env, data_head, &value)) {
+                    int int_value;
+                    if (!enif_get_int(env, data_head, &int_value)) {
+                        return make_error(env, "Invalid data value, must be number");
+                    }
+                    value = static_cast<double>(int_value);
+                }
+                data.push_back(static_cast<float>(value));
+            }
+            
+            if (data.size() != static_cast<size_t>(total_elements)) {
+                return make_error(env, "Data size doesn't match shape");
+            }
+            
+            // Create tensor with specified dtype (default to float32)
+            torch::Tensor tensor = torch::from_blob(
+                data.data(), 
+                shape, 
+                torch::kFloat
+            ).clone();
+            
+            // Create resource
+            TorchTensorResource* tensor_res = static_cast<TorchTensorResource*>(
+                enif_alloc_resource(TORCH_TENSOR_RESOURCE, sizeof(TorchTensorResource))
+            );
+            new (tensor_res) TorchTensorResource();
+            tensor_res->tensor = tensor;
+            tensor_res->is_valid = true;
+            
+            ERL_NIF_TERM tensor_term = enif_make_resource(env, tensor_res);
+            enif_release_resource(tensor_res);
+            
+            return make_ok(env, tensor_term);
+            
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
+#endif
+    }
+
+    /*
+     * tensor_to_list/1 - Convert tensor to list
+     * Args: TensorRef (resource)
+     * Returns: {ok, Data} | {error, Reason}
+     */
+    static ERL_NIF_TERM tensor_to_list_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+        if (argc != 1) {
+            return enif_make_badarg(env);
+        }
+
+#ifndef USE_PYTORCH
+        return make_error(env, "PyTorch support not compiled");
+#else
+        try {
+            TorchTensorResource* tensor_res;
+            if (!enif_get_resource(env, argv[0], TORCH_TENSOR_RESOURCE, reinterpret_cast<void**>(&tensor_res))) {
+                return make_error(env, "Invalid tensor resource");
+            }
+            
+            if (!tensor_res->is_valid) {
+                return make_error(env, "Tensor is not valid");
+            }
+            
+            // Flatten tensor and convert to contiguous
+            torch::Tensor flat_tensor = tensor_res->tensor.flatten().contiguous();
+            
+            // Get data pointer
+            auto accessor = flat_tensor.accessor<float, 1>();
+            int64_t num_elements = flat_tensor.size(0);
+            
+            // Build Erlang list
+            std::vector<ERL_NIF_TERM> elements;
+            elements.reserve(num_elements);
+            
+            for (int64_t i = 0; i < num_elements; i++) {
+                elements.push_back(enif_make_double(env, static_cast<double>(accessor[i])));
+            }
+            
+            ERL_NIF_TERM data_list = enif_make_list_from_array(env, elements.data(), elements.size());
+            return make_ok(env, data_list);
+            
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
+#endif
+    }
+
+    /*
+     * reshape/2 - Reshape tensor to new shape
+     * Args: TensorRef (resource), NewShape (list)
+     * Returns: {ok, ReshapedTensor} | {error, Reason}
+     */
+    static ERL_NIF_TERM reshape_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+        if (argc != 2) {
+            return enif_make_badarg(env);
+        }
+
+#ifndef USE_PYTORCH
+        return make_error(env, "PyTorch support not compiled");
+#else
+        try {
+            TorchTensorResource* tensor_res;
+            if (!enif_get_resource(env, argv[0], TORCH_TENSOR_RESOURCE, reinterpret_cast<void**>(&tensor_res))) {
+                return make_error(env, "Invalid tensor resource");
+            }
+            
+            if (!tensor_res->is_valid) {
+                return make_error(env, "Tensor is not valid");
+            }
+            
+            // Parse new shape
+            std::vector<int64_t> new_shape;
+            ERL_NIF_TERM shape_list = argv[1];
+            ERL_NIF_TERM shape_head, shape_tail = shape_list;
+            
+            while (enif_get_list_cell(env, shape_tail, &shape_head, &shape_tail)) {
+                long dim;
+                if (!enif_get_long(env, shape_head, &dim)) {
+                    return make_error(env, "Invalid shape dimension");
+                }
+                new_shape.push_back(static_cast<int64_t>(dim));
+            }
+            
+            if (new_shape.empty()) {
+                return make_error(env, "Shape cannot be empty");
+            }
+            
+            // Reshape tensor
+            torch::Tensor reshaped = tensor_res->tensor.reshape(new_shape);
+            
+            // Create new resource
+            TorchTensorResource* new_tensor_res = static_cast<TorchTensorResource*>(
+                enif_alloc_resource(TORCH_TENSOR_RESOURCE, sizeof(TorchTensorResource))
+            );
+            new (new_tensor_res) TorchTensorResource();
+            new_tensor_res->tensor = reshaped;
+            new_tensor_res->is_valid = true;
+            
+            ERL_NIF_TERM tensor_term = enif_make_resource(env, new_tensor_res);
+            enif_release_resource(new_tensor_res);
+            
+            return make_ok(env, tensor_term);
+            
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
+#endif
+    }
+
+    /*
+     * matmul/2 - Matrix multiplication of two tensors
+     * Args: TensorA (resource), TensorB (resource)
+     * Returns: {ok, ResultTensor} | {error, Reason}
+     */
+    static ERL_NIF_TERM matmul_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+        if (argc != 2) {
+            return enif_make_badarg(env);
+        }
+
+#ifndef USE_PYTORCH
+        return make_error(env, "PyTorch support not compiled");
+#else
+        try {
+            TorchTensorResource* tensor_a_res;
+            TorchTensorResource* tensor_b_res;
+            
+            if (!enif_get_resource(env, argv[0], TORCH_TENSOR_RESOURCE, reinterpret_cast<void**>(&tensor_a_res))) {
+                return make_error(env, "Invalid tensor A resource");
+            }
+            
+            if (!enif_get_resource(env, argv[1], TORCH_TENSOR_RESOURCE, reinterpret_cast<void**>(&tensor_b_res))) {
+                return make_error(env, "Invalid tensor B resource");
+            }
+            
+            if (!tensor_a_res->is_valid || !tensor_b_res->is_valid) {
+                return make_error(env, "One or both tensors are not valid");
+            }
+            
+            // Perform matrix multiplication
+            torch::Tensor result = torch::matmul(tensor_a_res->tensor, tensor_b_res->tensor);
+            
+            // Create new resource
+            TorchTensorResource* result_res = static_cast<TorchTensorResource*>(
+                enif_alloc_resource(TORCH_TENSOR_RESOURCE, sizeof(TorchTensorResource))
+            );
+            new (result_res) TorchTensorResource();
+            result_res->tensor = result;
+            result_res->is_valid = true;
+            
+            ERL_NIF_TERM tensor_term = enif_make_resource(env, result_res);
+            enif_release_resource(result_res);
+            
+            return make_ok(env, tensor_term);
+            
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
+#endif
+    }
+
+    /*
+     * add/2 - Add two tensors
+     * Args: TensorA (resource), TensorB (resource)
+     * Returns: {ok, ResultTensor} | {error, Reason}
+     */
+    static ERL_NIF_TERM add_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+        if (argc != 2) {
+            return enif_make_badarg(env);
+        }
+
+#ifndef USE_PYTORCH
+        return make_error(env, "PyTorch support not compiled");
+#else
+        try {
+            TorchTensorResource* tensor_a_res;
+            TorchTensorResource* tensor_b_res;
+            
+            if (!enif_get_resource(env, argv[0], TORCH_TENSOR_RESOURCE, reinterpret_cast<void**>(&tensor_a_res))) {
+                return make_error(env, "Invalid tensor A resource");
+            }
+            
+            if (!enif_get_resource(env, argv[1], TORCH_TENSOR_RESOURCE, reinterpret_cast<void**>(&tensor_b_res))) {
+                return make_error(env, "Invalid tensor B resource");
+            }
+            
+            if (!tensor_a_res->is_valid || !tensor_b_res->is_valid) {
+                return make_error(env, "One or both tensors are not valid");
+            }
+            
+            // Perform tensor addition
+            torch::Tensor result = tensor_a_res->tensor + tensor_b_res->tensor;
+            
+            // Create new resource
+            TorchTensorResource* result_res = static_cast<TorchTensorResource*>(
+                enif_alloc_resource(TORCH_TENSOR_RESOURCE, sizeof(TorchTensorResource))
+            );
+            new (result_res) TorchTensorResource();
+            result_res->tensor = result;
+            result_res->is_valid = true;
+            
+            ERL_NIF_TERM tensor_term = enif_make_resource(env, result_res);
+            enif_release_resource(result_res);
+            
+            return make_ok(env, tensor_term);
+            
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
+#endif
+    }
+
+    /*
+     * softmax/2 - Apply softmax to tensor along specified dimension
+     * Args: TensorRef (resource), Dim (integer)
+     * Returns: {ok, ResultTensor} | {error, Reason}
+     */
+    static ERL_NIF_TERM softmax_nif(ErlNifEnv* env, int argc, const ERL_NIF_TERM argv[]) {
+        if (argc != 2) {
+            return enif_make_badarg(env);
+        }
+
+#ifndef USE_PYTORCH
+        return make_error(env, "PyTorch support not compiled");
+#else
+        try {
+            TorchTensorResource* tensor_res;
+            if (!enif_get_resource(env, argv[0], TORCH_TENSOR_RESOURCE, reinterpret_cast<void**>(&tensor_res))) {
+                return make_error(env, "Invalid tensor resource");
+            }
+            
+            if (!tensor_res->is_valid) {
+                return make_error(env, "Tensor is not valid");
+            }
+            
+            int dim;
+            if (!enif_get_int(env, argv[1], &dim)) {
+                return make_error(env, "Invalid dimension, must be integer");
+            }
+            
+            // Apply softmax
+            torch::Tensor result = torch::softmax(tensor_res->tensor, dim);
+            
+            // Create new resource
+            TorchTensorResource* result_res = static_cast<TorchTensorResource*>(
+                enif_alloc_resource(TORCH_TENSOR_RESOURCE, sizeof(TorchTensorResource))
+            );
+            new (result_res) TorchTensorResource();
+            result_res->tensor = result;
+            result_res->is_valid = true;
+            
+            ERL_NIF_TERM tensor_term = enif_make_resource(env, result_res);
+            enif_release_resource(result_res);
+            
+            return make_ok(env, tensor_term);
+            
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
+#endif
+    }
+
+    /*
      * Function table - CRITICAL: Must match Erlang exports exactly!
      * This table MUST match the -export declarations in synap_torch_nif.erl
      * ERL_NIF_DIRTY_JOB_CPU_BOUND flag for compute-intensive operations
@@ -1034,9 +1390,15 @@ extern "C" {
         {"unload_model", 1, unload_model_nif, 0},
         {"get_model_info", 1, get_model_info_nif, 0},
         {"create_tensor", 2, create_tensor_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"create_tensor", 3, create_tensor_new_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"create_tensor_from_list", 2, create_tensor_from_list_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"tensor_shape", 1, tensor_shape_nif, 0},
         {"tensor_data", 1, tensor_data_nif, 0},
+        {"tensor_to_list", 1, tensor_to_list_nif, 0},
+        {"reshape", 2, reshape_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"matmul", 2, matmul_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"add", 2, add_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
+        {"softmax", 2, softmax_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"forward", 2, forward_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"predict", 2, predict_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},
         {"train", 5, train_nif, ERL_NIF_DIRTY_JOB_CPU_BOUND},

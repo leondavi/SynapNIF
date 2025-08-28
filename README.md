@@ -41,7 +41,7 @@ ok = ml_train_statem:save_checkpoint(TrainSM, "checkpoint.pth").
 %% Checkpoint loading from file or message
 ok = ml_predict_statem:load_checkpoint(PredictSM, "checkpoint.pth"),
 ok = ml_predict_statem:load_checkpoint_from_message(PredictSM, CheckpointBinary).
-```tion.
+```
 
 SynapNIF provides specialized state machines for machine learning operations in Erlang applications, supporting both PyTorch and ONNX models with separate training and prediction workflows.
 
@@ -71,11 +71,12 @@ SynapNIF provides specialized state machines for machine learning operations in 
 Choose one or both backends:
 
 ```bash
-# For PyTorch support
-./setup_torch.sh
-
-# For ONNX Runtime support  
-./setup_onnx.sh
+```bash
+# PyTorch support
+./scripts/setup_torch.sh
+# ONNX Runtime support  
+./scripts/setup_onnx.sh
+```
 ```
 
 ### 2. Build the Project
@@ -200,7 +201,7 @@ If you prefer to use CMake directly:
 
 ```bash
 # Setup dependencies
-./setup_torch.sh  # and/or ./setup_onnx.sh
+./scripts/setup_torch.sh  # and/or ./scripts/setup_onnx.sh
 
 # Set environment variables
 export TORCH_ROOT="$(pwd)/build/libtorch"  # if using PyTorch
@@ -245,10 +246,10 @@ MIT License - see LICENSE file for details.
 ### Common Issues
 
 1. **Build fails with "PyTorch not found"**
-   - Run `./setup_torch.sh` and ensure `TORCH_ROOT` is set
+   - Run `./scripts/setup_torch.sh` and ensure `TORCH_ROOT` is set
    
 2. **Build fails with "ONNX Runtime not found"**  
-   - Run `./setup_onnx.sh` and ensure `ONNX_ROOT` is set
+   - Run `./scripts/setup_onnx.sh` and ensure `ONNX_ROOT` is set
 
 3. **Runtime errors loading NIF**
    - Check that the shared library dependencies are in your library path

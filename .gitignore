@@ -3,14 +3,36 @@ _build/
 priv/*.so
 build/
 
+# Object and dependency files (should be in _build, but ignore if accidentally created in source)
+c_src/*.o
+c_src/*.d
+*.o
+*.d
+
 # Erlang compiled files
 *.beam
 *.plt
 *.app
+ebin/
+examples/*.beam
+
+# Backup files
+*.bak
+*.backup
+*.orig
+*~
 
 # Logs
 *.log
 logs/
+
+# Crash dumps
+*.crashdump
+erl_crash.dump
+
+# Summary and status files
+COMPLETION_SUMMARY.md
+STATUS.md
 
 # OS generated files
 .DS_Store
@@ -26,7 +48,6 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
-*~
 
 # Rebar3
 .rebar3

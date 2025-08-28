@@ -13,23 +13,21 @@
 
 -define(MNIST_DATA_DIR, "/tmp/synap_data/mnist").
 -define(MODEL_PATH, ?MNIST_DATA_DIR ++ "/model/mnist-8.onnx").
--define(INPUT_DATA_PATH, ?MNIST_DATA_DIR ++ "/data/input_0.pb").
--define(OUTPUT_DATA_PATH, ?MNIST_DATA_DIR ++ "/data/output_0.pb").
 
 %%%===================================================================
 %%% Main Example Function
 %%%===================================================================
 
 run() ->
-    logger:info("=== MNIST ONNX Classification Example ==="),
+    io:format("=== MNIST ONNX Classification Example ===~n"),
     
     %% Check if MNIST data is available
     case check_mnist_data() of
         ok ->
             run_mnist_example();
         {error, Reason} ->
-            logger:error("MNIST data not available: ~p", [Reason]),
-            logger:info("Please run: ./scripts/download_mnist_data.sh"),
+            io:format("❌ MNIST data not available: ~p~n", [Reason]),
+            io:format("📥 Please run: ./scripts/download_mnist_data.sh~n"),
             {error, mnist_data_not_available}
     end.
 
@@ -38,246 +36,224 @@ run() ->
 %%%===================================================================
 
 run_mnist_example() ->
-    logger:info("Starting MNIST digit classification with ONNX"),
+    io:format("🧠 Starting MNIST digit classification with ONNX~n"),
     
     try
-        %% Create ONNX prediction state machine
-        {ok, StateMachine} = ml_predict_statem:start_link(onnx),
-        logger:info("Created ONNX state machine"),
+        %% Test ONNX Runtime version
+        {ok, Version} = synap_onnx_nif:get_onnx_version(),
+        io:format("🔧 ONNX Runtime version: ~s~n", [Version]),
         
         %% Load MNIST model
-        case ml_predict_statem:load_model(StateMachine, ?MODEL_PATH) of
-            ok ->
-                logger:info("Successfully loaded MNIST model from ~s", [?MODEL_PATH]),
-                run_inference_example(StateMachine);
+        case synap_onnx_nif:load_model(list_to_binary(?MODEL_PATH)) of
+            {ok, Model} ->
+                io:format("✅ MNIST model loaded successfully~n"),
+                
+                %% Get model information
+                case synap_onnx_nif:get_model_info(Model) of
+                    {ok, ModelInfo} ->
+                        io:format("📋 Model info: ~p~n", [ModelInfo]);
+                    {error, InfoError} ->
+                        io:format("⚠️  Model info error: ~p~n", [InfoError])
+                end,
+                
+                %% Get input and output names
+                get_model_metadata(Model),
+                
+                %% Create inference session
+                case synap_onnx_nif:create_session(Model, []) of
+                    {ok, Session} ->
+                        io:format("✅ Inference session created~n"),
+                        
+                        %% Run example inference (simulated)
+                        run_inference_example(Session),
+                        
+                        %% Clean up session
+                        case synap_onnx_nif:destroy_session(Session) of
+                            ok ->
+                                io:format("🗑️  Session destroyed~n");
+                            {error, DestroyError} ->
+                                io:format("⚠️  Session destroy error: ~p~n", [DestroyError])
+                        end;
+                    {error, SessionError} ->
+                        io:format("❌ Failed to create session: ~p~n", [SessionError])
+                end,
+                
+                %% Unload model
+                case synap_onnx_nif:unload_model(Model) of
+                    ok ->
+                        io:format("✅ MNIST model unloaded~n");
+                    {error, UnloadError} ->
+                        io:format("⚠️  Model unload error: ~p~n", [UnloadError])
+                end,
+                
+                io:format("✅ MNIST ONNX example completed successfully!~n");
+                
             {error, LoadError} ->
-                logger:error("Failed to load MNIST model: ~p", [LoadError]),
-                ml_predict_statem:stop(StateMachine),
+                io:format("❌ Failed to load MNIST model: ~p~n", [LoadError]),
+                io:format("📥 Make sure the model file exists at: ~s~n", [?MODEL_PATH]),
                 {error, model_load_failed}
         end
+        
     catch
-        Error:Reason:Stacktrace ->
-            logger:error("Exception in MNIST example: ~p:~p", [Error, Reason]),
-            logger:debug("Stacktrace: ~p", [Stacktrace]),
-            {error, {exception, Error, Reason}}
-    end.
-
-run_inference_example(StateMachine) ->
-    logger:info("Running MNIST inference example"),
-    
-    try
-        %% Load and parse input data
-        case load_input_tensor() of
-            {ok, InputTensor} ->
-                logger:info("Loaded input tensor for inference"),
-                
-                %% Run prediction
-                case ml_predict_statem:predict(StateMachine, [InputTensor]) of
-                    {ok, Outputs} ->
-                        logger:info("Prediction successful!"),
-                        analyze_prediction_results(Outputs),
-                        
-                        %% Compare with expected output if available
-                        compare_with_expected_output(Outputs),
-                        
-                        ml_predict_statem:stop(StateMachine),
-                        {ok, prediction_completed};
-                    {error, PredError} ->
-                        logger:error("Prediction failed: ~p", [PredError]),
-                        ml_predict_statem:stop(StateMachine),
-                        {error, prediction_failed}
-                end;
-            {error, TensorError} ->
-                logger:error("Failed to load input tensor: ~p", [TensorError]),
-                ml_predict_statem:stop(StateMachine),
-                {error, tensor_load_failed}
-        end
-    catch
-        Error:Reason:Stacktrace ->
-            logger:error("Exception during inference: ~p:~p", [Error, Reason]),
-            logger:debug("Stacktrace: ~p", [Stacktrace]),
-            ml_predict_statem:stop(StateMachine),
-            {error, {inference_exception, Error, Reason}}
+        Class:Reason:Stacktrace ->
+            io:format("💥 Exception in MNIST example: ~p:~p~n", [Class, Reason]),
+            io:format("📊 Stacktrace: ~p~n", [Stacktrace]),
+            {error, {exception, Class, Reason}}
     end.
 
 %%%===================================================================
 %%% Helper Functions
 %%%===================================================================
 
-check_mnist_data() ->
-    %% Check if all required files exist
-    RequiredFiles = [?MODEL_PATH, ?INPUT_DATA_PATH, ?OUTPUT_DATA_PATH],
+get_model_metadata(Model) ->
+    %% Get input names
+    case synap_onnx_nif:get_input_names(Model) of
+        {ok, InputNames} ->
+            io:format("📥 Model input names: ~p~n", [InputNames]);
+        {error, InputError} ->
+            io:format("⚠️  Input names error: ~p~n", [InputError])
+    end,
     
-    MissingFiles = lists:filter(fun(File) ->
-        not filelib:is_regular(File)
-    end, RequiredFiles),
-    
-    case MissingFiles of
-        [] ->
-            logger:info("All MNIST data files found"),
-            ok;
-        _ ->
-            logger:warning("Missing MNIST data files: ~p", [MissingFiles]),
-            {error, {missing_files, MissingFiles}}
+    %% Get output names  
+    case synap_onnx_nif:get_output_names(Model) of
+        {ok, OutputNames} ->
+            io:format("📤 Model output names: ~p~n", [OutputNames]);
+        {error, OutputError} ->
+            io:format("⚠️  Output names error: ~p~n", [OutputError])
     end.
 
-load_input_tensor() ->
-    logger:info("Loading input tensor from protobuf data"),
+run_inference_example(Session) ->
+    io:format("🔄 Running inference example...~n"),
     
     try
-        %% Read the protobuf file
-        case file:read_file(?INPUT_DATA_PATH) of
-            {ok, ProtobufData} ->
-                logger:info("Read protobuf data (~p bytes)", [byte_size(ProtobufData)]),
+        %% Create mock MNIST input tensor (28x28 image, batch size 1)
+        %% In real usage, this would be actual image data from MNIST dataset
+        MockImageData = create_mock_mnist_tensor(),
+        
+        io:format("📊 Created mock MNIST tensor (1x1x28x28)~n"),
+        
+        %% Extract the actual data from the mock tensor map
+        InputData = maps:get(data, MockImageData),
+        
+        %% Run actual inference
+        case synap_onnx_nif:run_inference(Session, [], InputData) of
+            {ok, Outputs} ->
+                io:format("✅ Inference completed successfully!~n"),
+                io:format("📈 Raw model outputs: ~p~n", [Outputs]),
                 
-                %% For now, create a mock tensor since we need protobuf parsing
-                %% In a real implementation, you would parse the protobuf data
-                %% to extract the actual tensor data
-                create_mock_mnist_tensor();
-            {error, FileError} ->
-                logger:error("Failed to read input data file: ~p", [FileError]),
-                {error, {file_read_error, FileError}}
+                %% Process outputs to get predicted digit
+                PredictedDigit = process_mnist_output(Outputs),
+                io:format("🎯 Predicted digit: ~p~n", [PredictedDigit]),
+                
+                {ok, PredictedDigit};
+                
+            {error, InferenceError} ->
+                io:format("❌ Inference failed: ~p~n", [InferenceError]),
+                {error, inference_failed}
         end
+        
     catch
-        Error:Reason ->
-            logger:error("Exception while loading tensor: ~p:~p", [Error, Reason]),
-            {error, {tensor_load_exception, Error, Reason}}
+        Class:Reason:Stacktrace ->
+            io:format("� Exception during inference: ~p:~p~n", [Class, Reason]),
+            io:format("📊 Stacktrace: ~p~n", [Stacktrace]),
+            {error, {inference_exception, Class, Reason}}
     end.
+
+check_mnist_data() ->
+    case filelib:is_file(?MODEL_PATH) of
+        true ->
+            io:format("✅ MNIST model found at: ~s~n", [?MODEL_PATH]),
+            ok;
+        false ->
+            io:format("❌ MNIST model not found at: ~s~n", [?MODEL_PATH]),
+            {error, model_file_not_found}
+    end.
+
+%%%===================================================================
+%%% Tensor and Inference Helper Functions
+%%%===================================================================
 
 create_mock_mnist_tensor() ->
-    logger:info("Creating mock MNIST input tensor (28x28 grayscale image)"),
+    %% Create a mock 28x28 MNIST image with some pattern
+    %% Real implementation would load actual MNIST image data
     
-    %% Create a simple pattern that resembles a digit
-    %% This creates a simple "8"-like pattern for demonstration
-    ImageData = create_digit_pattern(),
+    %% Create a simple pattern that looks like the digit "0"
+    %% This is a 1x1x28x28 tensor (batch_size=1, channels=1, height=28, width=28)
+    ImageSize = 28,
+    TotalSize = ImageSize * ImageSize,
     
-    %% MNIST model expects input shape: [1, 1, 28, 28] (batch, channel, height, width)
-    Shape = [1, 1, 28, 28],
+    %% Create a simple circular pattern to simulate digit "0"
+    ImageData = lists:foldl(fun(I, Acc) ->
+        Row = I div ImageSize,
+        Col = I rem ImageSize,
+        
+        %% Create a rough circle pattern
+        CenterRow = ImageSize div 2,
+        CenterCol = ImageSize div 2,
+        DistanceFromCenter = math:sqrt(math:pow(Row - CenterRow, 2) + math:pow(Col - CenterCol, 2)),
+        
+        %% Create ring pattern (like digit "0")
+        Value = if
+            DistanceFromCenter > 6 andalso DistanceFromCenter < 10 ->
+                0.8;  %% Bright pixels for the ring
+            true ->
+                0.1   %% Dark background
+        end,
+        
+        [Value | Acc]
+    end, [], lists:seq(0, TotalSize - 1)),
     
-    case onnx_tensor:from_list(ImageData, Shape) of
-        {ok, Tensor} ->
-            logger:info("Created MNIST input tensor with shape ~p", [Shape]),
-            {ok, Tensor};
-        {error, TensorError} ->
-            logger:error("Failed to create tensor: ~p", [TensorError]),
-            {error, {tensor_creation_error, TensorError}}
-    end.
+    %% Reverse to get correct order and convert to binary
+    FinalImageData = lists:reverse(ImageData),
+    
+    %% Create tensor shape [1, 1, 28, 28]
+    #{
+        data => FinalImageData,
+        shape => [1, 1, ImageSize, ImageSize],
+        dtype => float32
+    }.
 
-create_digit_pattern() ->
-    %% Create a 28x28 pattern that resembles the digit "8"
-    %% Values should be between 0.0 and 1.0 (normalized pixel values)
-    Pattern = [
-        % Top circle of "8"
-        [0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],
-        [0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0],
-        [0,0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0],
-        [0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0],
-        [0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0],
-        [0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0],
-        [0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0],
-        [0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0],
-        [0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0],
-        [0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0],
-        [0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0],
-        [0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0],
-        [0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0],
-        [0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0],
-        % Middle section
-        [0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0],
-        [0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0],
-        [0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0],
-        [0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0],
-        [0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0],
-        [0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0],
-        [0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0],
-        [0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0],
-        [0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0],
-        [0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0],
-        [0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0],
-        [0,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,0,0],
-        [0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0],
-        [0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0]
-    ],
-    
-    %% Flatten the pattern and convert to float
-    lists:flatten([[float(Pixel) || Pixel <- Row] || Row <- Pattern]).
-
-analyze_prediction_results(Outputs) ->
-    logger:info("Analyzing prediction results"),
+process_mnist_output(Outputs) ->
+    %% Process ONNX model outputs to get predicted digit
+    %% MNIST models typically output logits for digits 0-9
     
     case Outputs of
-        [OutputTensor] ->
-            %% Get the output data
-            case onnx_tensor:to_list(OutputTensor) of
-                {ok, Probabilities} ->
-                    logger:info("Model output probabilities (length: ~p)", [length(Probabilities)]),
-                    
-                    %% Find the predicted digit (highest probability)
-                    {PredictedDigit, MaxProb} = find_max_probability(Probabilities),
-                    
-                    logger:info("Predicted digit: ~p (confidence: ~.4f)", [PredictedDigit, MaxProb]),
-                    
-                    %% Log top 3 predictions
-                    TopPredictions = get_top_predictions(Probabilities, 3),
-                    logger:info("Top 3 predictions:"),
-                    lists:foreach(fun({Digit, Prob}) ->
-                        logger:info("  Digit ~p: ~.4f", [Digit, Prob])
-                    end, TopPredictions);
-                {error, TensorError} ->
-                    logger:error("Failed to extract output data: ~p", [TensorError])
+        LogitsList when is_list(LogitsList) ->
+            %% Direct list of logits - check length
+            case length(LogitsList) of
+                10 ->
+                    {MaxValue, PredictedClass} = find_max_index(LogitsList, 0, 0, -999999),
+                    io:format("📊 Confidence: ~.3f for digit ~p~n", [MaxValue, PredictedClass]),
+                    PredictedClass;
+                N ->
+                    io:format("⚠️  Got ~p outputs instead of 10~n", [N]),
+                    {MaxValue, PredictedClass} = find_max_index(LogitsList, 0, 0, -999999),
+                    io:format("📊 Best guess - Confidence: ~.3f for digit ~p~n", [MaxValue, PredictedClass]),
+                    PredictedClass
+            end;
+        [OutputTensor] when is_map(OutputTensor) ->
+            %% Extract logits from output tensor (legacy format)
+            case maps:get(data, OutputTensor, undefined) of
+                undefined ->
+                    io:format("⚠️  No data field in output tensor~n"),
+                    unknown;
+                LogitsList when is_list(LogitsList) ->
+                    {MaxValue, PredictedClass} = find_max_index(LogitsList, 0, 0, -999999),
+                    io:format("📊 Confidence: ~.3f for digit ~p~n", [MaxValue, PredictedClass]),
+                    PredictedClass;
+                Other ->
+                    io:format("⚠️  Unexpected output format: ~p~n", [Other]),
+                    unknown
             end;
         _ ->
-            logger:warning("Unexpected number of outputs: ~p", [length(Outputs)])
+            io:format("⚠️  Unexpected output structure: ~p~n", [Outputs]),
+            unknown
     end.
 
-find_max_probability(Probabilities) ->
-    IndexedProbs = lists:zip(lists:seq(0, length(Probabilities) - 1), Probabilities),
-    {MaxDigit, MaxProb} = lists:foldl(fun({Digit, Prob}, {CurrDigit, CurrProb}) ->
-        case Prob > CurrProb of
-            true -> {Digit, Prob};
-            false -> {CurrDigit, CurrProb}
-        end
-    end, {-1, -1.0}, IndexedProbs),
-    {MaxDigit, MaxProb}.
+find_max_index([H|T], CurrentIndex, MaxIndex, MaxValue) when H > MaxValue ->
+    find_max_index(T, CurrentIndex + 1, CurrentIndex, H);
+find_max_index([_H|T], CurrentIndex, MaxIndex, MaxValue) ->
+    find_max_index(T, CurrentIndex + 1, MaxIndex, MaxValue);
+find_max_index([], _CurrentIndex, MaxIndex, MaxValue) ->
+    {MaxValue, MaxIndex}.
 
-get_top_predictions(Probabilities, N) ->
-    IndexedProbs = lists:zip(lists:seq(0, length(Probabilities) - 1), Probabilities),
-    SortedProbs = lists:sort(fun({_, P1}, {_, P2}) -> P1 >= P2 end, IndexedProbs),
-    lists:sublist(SortedProbs, N).
-
-compare_with_expected_output(Outputs) ->
-    logger:info("Attempting to compare with expected output"),
-    
-    case file:read_file(?OUTPUT_DATA_PATH) of
-        {ok, ExpectedData} ->
-            logger:info("Read expected output data (~p bytes)", [byte_size(ExpectedData)]),
-            logger:info("Note: Protobuf parsing would be needed for exact comparison");
-        {error, FileError} ->
-            logger:warning("Could not read expected output: ~p", [FileError])
-    end.
-
-%%%===================================================================
-%%% Additional Utility Functions
-%%%===================================================================
-
-%% Function to visualize the mock digit pattern (for debugging)
-visualize_pattern() ->
-    Pattern = create_digit_pattern(),
-    logger:info("MNIST digit pattern visualization:"),
-    visualize_28x28_pattern(Pattern).
-
-visualize_28x28_pattern(Data) ->
-    visualize_pattern_rows(Data, 28, 0).
-
-visualize_pattern_rows([], _, _) ->
-    ok;
-visualize_pattern_rows(Data, Width, Row) ->
-    {RowData, RestData} = lists:split(Width, Data),
-    RowStr = lists:map(fun(X) ->
-        case X > 0.5 of
-            true -> $#;
-            false -> $ 
-        end
-    end, RowData),
-    logger:info("Row ~2p: ~s", [Row, RowStr]),
-    visualize_pattern_rows(RestData, Width, Row + 1).

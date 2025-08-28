@@ -81,7 +81,7 @@ if(DEFINED ENV{TORCH_ROOT})
         message(WARNING "PyTorch not found. PyTorch functionality will be disabled.")
     endif()
 else()
-    message(WARNING "TORCH_ROOT not set. Run setup_torch.sh first. PyTorch functionality will be disabled.")
+    message(WARNING "TORCH_ROOT not set. Run scripts/setup_torch.sh first. PyTorch functionality will be disabled.")
 endif()
 
 # ONNX Runtime configuration
@@ -105,7 +105,7 @@ if(DEFINED ENV{ONNX_ROOT})
         message(WARNING "ONNX Runtime not found. ONNX functionality will be disabled.")
     endif()
 else()
-    message(WARNING "ONNX_ROOT not set. Run setup_onnx.sh first. ONNX functionality will be disabled.")
+    message(WARNING "ONNX_ROOT not set. Run scripts/setup_onnx.sh first. ONNX functionality will be disabled.")
 endif()
 
 # Compiler-specific options

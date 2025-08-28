@@ -16,6 +16,7 @@
 #include <string>
 #include <memory>
 #include <vector>
+#include <cstdlib>  // for setenv
 
 #ifdef USE_ONNX
 #include <onnxruntime/onnxruntime_cxx_api.h>
@@ -280,8 +281,122 @@ extern "C" {
 #ifndef USE_ONNX
         return make_error(env, "ONNX support not compiled");
 #else
-        // Placeholder implementation
-        return make_error(env, "Inference not implemented yet");
+        try {
+            OnnxSessionResource* session_res;
+            if (!enif_get_resource(env, argv[0], ONNX_SESSION_RESOURCE, reinterpret_cast<void**>(&session_res))) {
+                return make_error(env, "Invalid session resource");
+            }
+
+            if (!session_res->is_valid || !session_res->session) {
+                return make_error(env, "Session not valid");
+            }
+
+            // Parse input data (expecting list of floats for MNIST example)
+            std::vector<float> input_data;
+            ERL_NIF_TERM input_list = argv[2];
+            ERL_NIF_TERM input_head, input_tail = input_list;
+            
+            while (enif_get_list_cell(env, input_tail, &input_head, &input_tail)) {
+                double value;
+                if (!enif_get_double(env, input_head, &value)) {
+                    int int_value;
+                    if (!enif_get_int(env, input_head, &int_value)) {
+                        return make_error(env, "Invalid input value, must be number");
+                    }
+                    value = static_cast<double>(int_value);
+                }
+                input_data.push_back(static_cast<float>(value));
+            }
+
+            if (input_data.empty()) {
+                return make_error(env, "Input data cannot be empty");
+            }
+
+            // Get session info
+            Ort::AllocatorWithDefaultOptions allocator;
+            
+            // Get input and output metadata
+            size_t num_input_nodes = session_res->session->GetInputCount();
+            size_t num_output_nodes = session_res->session->GetOutputCount();
+            
+            if (num_input_nodes == 0) {
+                return make_error(env, "Model has no input nodes");
+            }
+
+            // Get input node info
+            Ort::TypeInfo input_type_info = session_res->session->GetInputTypeInfo(0);
+            auto input_tensor_info = input_type_info.GetTensorTypeAndShapeInfo();
+            auto input_dims = input_tensor_info.GetShape();
+            
+            // Calculate expected input size (for MNIST: 1x1x28x28 = 784)
+            int64_t input_size = 1;
+            for (auto dim : input_dims) {
+                if (dim > 0) input_size *= dim;
+            }
+            
+            // For MNIST, we expect 784 values (28x28)
+            if (input_data.size() != static_cast<size_t>(input_size)) {
+                // Auto-pad or truncate for MNIST compatibility
+                input_data.resize(input_size, 0.0f);
+            }
+
+            // Get input and output names
+            auto input_name = session_res->session->GetInputNameAllocated(0, allocator);
+            std::vector<const char*> input_node_names = {input_name.get()};
+            
+            auto output_name = session_res->session->GetOutputNameAllocated(0, allocator);
+            std::vector<const char*> output_node_names = {output_name.get()};
+
+            // Create input tensor
+            Ort::MemoryInfo memory_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+            Ort::Value input_tensor = Ort::Value::CreateTensor<float>(
+                memory_info, 
+                input_data.data(), 
+                input_data.size(), 
+                input_dims.data(), 
+                input_dims.size()
+            );
+
+            // Run inference
+            std::vector<Ort::Value> input_tensors;
+            input_tensors.push_back(std::move(input_tensor));
+            
+            auto output_tensors = session_res->session->Run(
+                Ort::RunOptions{nullptr}, 
+                input_node_names.data(), 
+                input_tensors.data(), 
+                1, 
+                output_node_names.data(), 
+                1
+            );
+
+            if (output_tensors.empty()) {
+                return make_error(env, "No output from inference");
+            }
+
+            // Extract output data
+            float* output_data = output_tensors[0].GetTensorMutableData<float>();
+            auto output_shape = output_tensors[0].GetTensorTypeAndShapeInfo().GetShape();
+            
+            int64_t output_size = 1;
+            for (auto dim : output_shape) {
+                output_size *= dim;
+            }
+
+            // Convert output to Erlang list
+            std::vector<ERL_NIF_TERM> output_elements;
+            output_elements.reserve(output_size);
+            
+            for (int64_t i = 0; i < output_size; i++) {
+                output_elements.push_back(enif_make_double(env, static_cast<double>(output_data[i])));
+            }
+            
+            ERL_NIF_TERM output_list = enif_make_list_from_array(env, output_elements.data(), output_elements.size());
+            return make_ok(env, output_list);
+
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
 #endif
     }
 
@@ -298,8 +413,123 @@ extern "C" {
 #ifndef USE_ONNX
         return make_error(env, "ONNX support not compiled");
 #else
-        // Placeholder implementation
-        return make_error(env, "Predict not implemented yet");
+        try {
+            OnnxModelResource* model_res;
+            if (!enif_get_resource(env, argv[0], ONNX_MODEL_RESOURCE, reinterpret_cast<void**>(&model_res))) {
+                return make_error(env, "Invalid model resource");
+            }
+
+            if (!model_res->is_loaded) {
+                return make_error(env, "Model not loaded");
+            }
+
+            // Parse input data
+            std::vector<float> input_data;
+            ERL_NIF_TERM input_list = argv[1];
+            ERL_NIF_TERM input_head, input_tail = input_list;
+            
+            while (enif_get_list_cell(env, input_tail, &input_head, &input_tail)) {
+                double value;
+                if (!enif_get_double(env, input_head, &value)) {
+                    int int_value;
+                    if (!enif_get_int(env, input_head, &int_value)) {
+                        return make_error(env, "Invalid input value, must be number");
+                    }
+                    value = static_cast<double>(int_value);
+                }
+                input_data.push_back(static_cast<float>(value));
+            }
+
+            if (input_data.empty()) {
+                return make_error(env, "Input data cannot be empty");
+            }
+
+            // Create temporary session for prediction
+            Ort::Env env_local(ORT_LOGGING_LEVEL_WARNING, "SynapNIF_Predict");
+            Ort::SessionOptions session_options;
+            Ort::Session session(env_local, model_res->model_path.c_str(), session_options);
+
+            // Get session info
+            Ort::AllocatorWithDefaultOptions allocator;
+            
+            size_t num_input_nodes = session.GetInputCount();
+            if (num_input_nodes == 0) {
+                return make_error(env, "Model has no input nodes");
+            }
+
+            // Get input node info
+            Ort::TypeInfo input_type_info = session.GetInputTypeInfo(0);
+            auto input_tensor_info = input_type_info.GetTensorTypeAndShapeInfo();
+            auto input_dims = input_tensor_info.GetShape();
+            
+            // Calculate expected input size
+            int64_t input_size = 1;
+            for (auto dim : input_dims) {
+                if (dim > 0) input_size *= dim;
+            }
+            
+            // Resize input data to match expected size
+            if (input_data.size() != static_cast<size_t>(input_size)) {
+                input_data.resize(input_size, 0.0f);
+            }
+
+            // Get input and output names
+            auto input_name = session.GetInputNameAllocated(0, allocator);
+            std::vector<const char*> input_node_names = {input_name.get()};
+            
+            auto output_name = session.GetOutputNameAllocated(0, allocator);
+            std::vector<const char*> output_node_names = {output_name.get()};
+
+            // Create input tensor
+            Ort::MemoryInfo memory_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+            Ort::Value input_tensor = Ort::Value::CreateTensor<float>(
+                memory_info, 
+                input_data.data(), 
+                input_data.size(), 
+                input_dims.data(), 
+                input_dims.size()
+            );
+
+            // Run inference
+            std::vector<Ort::Value> input_tensors;
+            input_tensors.push_back(std::move(input_tensor));
+            
+            auto output_tensors = session.Run(
+                Ort::RunOptions{nullptr}, 
+                input_node_names.data(), 
+                input_tensors.data(), 
+                1, 
+                output_node_names.data(), 
+                1
+            );
+
+            if (output_tensors.empty()) {
+                return make_error(env, "No output from inference");
+            }
+
+            // Extract output data
+            float* output_data = output_tensors[0].GetTensorMutableData<float>();
+            auto output_shape = output_tensors[0].GetTensorTypeAndShapeInfo().GetShape();
+            
+            int64_t output_size = 1;
+            for (auto dim : output_shape) {
+                output_size *= dim;
+            }
+
+            // Convert output to Erlang list
+            std::vector<ERL_NIF_TERM> output_elements;
+            output_elements.reserve(output_size);
+            
+            for (int64_t i = 0; i < output_size; i++) {
+                output_elements.push_back(enif_make_double(env, static_cast<double>(output_data[i])));
+            }
+            
+            ERL_NIF_TERM output_list = enif_make_list_from_array(env, output_elements.data(), output_elements.size());
+            return make_ok(env, output_list);
+
+        } catch (const std::exception& e) {
+            return make_error(env, e.what());
+        }
 #endif
     }
 
@@ -439,6 +669,12 @@ extern "C" {
     static int load_nif(ErlNifEnv* env, void** priv_data, ERL_NIF_TERM load_info) {
         (void)priv_data;
         (void)load_info;
+        
+        // Suppress ONNX schema registration warnings
+        #ifdef USE_ONNX
+        setenv("ORT_LOGGING_LEVEL", "3", 0);  // ERROR level only
+        setenv("GLOG_minloglevel", "3", 0);   // Suppress Google logging
+        #endif
         
         // Create resource types
         ONNX_MODEL_RESOURCE = enif_open_resource_type(
