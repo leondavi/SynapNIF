@@ -22,19 +22,23 @@
 %% @doc Create a new zero tensor with given shape
 -spec new(Shape :: shape()) -> {ok, tensor()} | {error, term()}.
 new(Shape) ->
-    synapnif:create_tensor(onnx, Shape).
+    % Calculate total size and create zeros data
+    Size = lists:foldl(fun(Dim, Acc) -> Dim * Acc end, 1, Shape),
+    ZerosData = lists:duplicate(Size, 0.0),
+    synapnif:onnx_create_tensor(ZerosData, Shape, float32).
 
 %% @doc Create a new tensor with given shape and data type
 -spec new(Shape :: shape(), DataType :: dtype()) -> {ok, tensor()} | {error, term()}.
-new(Shape, _DataType) ->
-    % For now, we'll use default float32
-    % TODO: Implement dtype support in C++
-    synapnif:create_tensor(onnx, Shape).
+new(Shape, DataType) ->
+    % Calculate total size and create zeros data
+    Size = lists:foldl(fun(Dim, Acc) -> Dim * Acc end, 1, Shape),
+    ZerosData = lists:duplicate(Size, 0.0),
+    synapnif:onnx_create_tensor(ZerosData, Shape, DataType).
 
 %% @doc Create tensor from list of values
 -spec from_list(Data :: [number()], Shape :: shape()) -> {ok, tensor()} | {error, term()}.
 from_list(Data, Shape) ->
-    synapnif:onnx_create_tensor_from_list(Data, Shape).
+    synapnif:onnx_create_tensor(Data, Shape, float32).
 
 %% @doc Convert tensor to list
 -spec to_list(Tensor :: tensor()) -> {ok, [number()]} | {error, term()}.
@@ -48,8 +52,10 @@ shape(Tensor) ->
 
 %% @doc Get tensor data type
 -spec dtype(Tensor :: tensor()) -> {ok, dtype()} | {error, term()}.
-dtype(Tensor) ->
-    synapnif:onnx_tensor_dtype(Tensor).
+dtype(_Tensor) ->
+    % For now, ONNX tensors are always float32
+    % TODO: Implement dtype detection in C++
+    {ok, float32}.
 
 %% @doc Get tensor size (total number of elements)
 -spec size(Tensor :: tensor()) -> {ok, integer()} | {error, term()}.
