@@ -11,72 +11,82 @@
 compare_backends() ->
     io:format("=== Backend Comparison ===~n"),
     
-    % Start both state machines
-    {ok, TorchSM} = ml_predict_statem:start_link(torch),
-    {ok, ONNXSM} = ml_predict_statem:start_link(onnx),
+    Data = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+    Shape = [2, 3],
     
-    try
-        Data = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-        Shape = [2, 3],
-        
-        % Create tensors with both backends
-        {ok, TorchTensor} = ml_predict_statem:create_tensor_from_data(TorchSM, Data, Shape),
-        {ok, ONNXTensor} = ml_predict_statem:create_tensor_from_data(ONNXSM, Data, Shape),
-        
-        % Compare results
-        {ok, TorchData} = torch_tensor:to_list(TorchTensor),
-        {ok, ONNXData} = onnx_tensor:to_list(ONNXTensor),
-        
-        io:format("Original data: ~p~n", [Data]),
-        io:format("PyTorch result: ~p~n", [TorchData]),
-        io:format("ONNX result: ~p~n", [ONNXData]),
-        
-        % Check if they're the same
-        case TorchData =:= ONNXData of
-            true -> io:format("✓ Both backends produce identical results~n");
-            false -> io:format("✗ Results differ between backends~n")
-        end
-        
-    after
-        ml_predict_statem:stop(TorchSM),
-        ml_predict_statem:stop(ONNXSM)
+    % Create tensors with both backends directly
+    {ok, TorchTensor} = synapnif:torch_create_tensor_from_list(Data, Shape),
+    {ok, ONNXTensor} = synapnif:onnx_create_tensor(Data, Shape, float),
+    
+    % Compare results
+    {ok, TorchData} = synapnif:tensor_data(TorchTensor),
+    {ok, ONNXData} = synapnif:onnx_tensor_to_list(ONNXTensor),
+    
+    io:format("Original data: ~p~n", [Data]),
+    io:format("PyTorch result: ~p~n", [TorchData]),
+    io:format("ONNX result: ~p~n", [ONNXData]),
+    
+    % Check if they're the same
+    case TorchData =:= ONNXData of
+        true -> io:format("✓ Both backends produce identical results~n");
+        false -> io:format("✗ Results differ between backends~n")
+    end,
+    
+    % Test tensor shapes
+    {ok, TorchShape} = synapnif:tensor_shape(TorchTensor),
+    {ok, ONNXShape} = synapnif:onnx_tensor_shape(ONNXTensor),
+    
+    io:format("PyTorch shape: ~p~n", [TorchShape]),
+    io:format("ONNX shape: ~p~n", [ONNXShape]),
+    
+    case TorchShape =:= ONNXShape of
+        true -> io:format("✓ Both backends have identical shapes~n");
+        false -> io:format("✗ Shapes differ between backends~n")
+    end,
+    
+    % Test conversion between backends
+    io:format("~n=== Backend Conversion Test ===~n"),
+    {ok, ConvertedTensor} = synapnif:torch_to_onnx_tensor(TorchTensor),
+    {ok, ConvertedData} = synapnif:onnx_tensor_to_list(ConvertedTensor),
+    
+    io:format("Original PyTorch data: ~p~n", [TorchData]),
+    io:format("Converted to ONNX data: ~p~n", [ConvertedData]),
+    
+    case TorchData =:= ConvertedData of
+        true -> io:format("✓ PyTorch to ONNX conversion successful~n");
+        false -> io:format("✗ PyTorch to ONNX conversion failed~n")
     end.
 
 %% Benchmark tensor creation and operations
 benchmark_tensors() ->
     io:format("=== Tensor Benchmark ===~n"),
     
-    {ok, TorchSM} = ml_predict_statem:start_link(torch),
-    {ok, ONNXSM} = ml_predict_statem:start_link(onnx),
+    Shapes = [[100], [10, 10], [5, 20], [2, 5, 10]],
     
-    try
-        Shapes = [[100], [10, 10], [5, 20], [2, 5, 10]],
+    lists:foreach(fun(Shape) ->
+        io:format("Testing shape: ~p~n", [Shape]),
         
-        lists:foreach(fun(Shape) ->
-            io:format("Testing shape: ~p~n", [Shape]),
-            
-            % Benchmark PyTorch
-            TorchTime = timer:tc(fun() ->
-                lists:foreach(fun(_) ->
-                    {ok, _} = ml_predict_statem:create_tensor(TorchSM, Shape)
-                end, lists:seq(1, 100))
-            end),
-            
-            % Benchmark ONNX
-            ONNXTime = timer:tc(fun() ->
-                lists:foreach(fun(_) ->
-                    {ok, _} = ml_predict_statem:create_tensor(ONNXSM, Shape)
-                end, lists:seq(1, 100))
-            end),
-            
-            io:format("  PyTorch: ~p μs~n", [element(1, TorchTime)]),
-            io:format("  ONNX: ~p μs~n", [element(1, ONNXTime)])
-        end, Shapes)
+        % Generate dummy data for the shape
+        Size = lists:foldl(fun(Dim, Acc) -> Dim * Acc end, 1, Shape),
+        Data = [float(X) || X <- lists:seq(1, Size)],
         
-    after
-        ml_predict_statem:stop(TorchSM),
-        ml_predict_statem:stop(ONNXSM)
-    end.
+        % Benchmark PyTorch
+        TorchTime = timer:tc(fun() ->
+            lists:foreach(fun(_) ->
+                {ok, _} = synapnif:torch_create_tensor_from_list(Data, Shape)
+            end, lists:seq(1, 100))
+        end),
+        
+        % Benchmark ONNX
+        ONNXTime = timer:tc(fun() ->
+            lists:foreach(fun(_) ->
+                {ok, _} = synapnif:onnx_create_tensor(Data, Shape, float)
+            end, lists:seq(1, 100))
+        end),
+        
+        io:format("  PyTorch: ~p μs~n", [element(1, TorchTime)]),
+        io:format("  ONNX: ~p μs~n", [element(1, ONNXTime)])
+    end, Shapes).
 
 %% Compare model loading and prediction between backends
 model_comparison(TorchModelPath, ONNXModelPath) ->

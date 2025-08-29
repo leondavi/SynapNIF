@@ -213,7 +213,7 @@ tensor_shape(TensorRef) ->
 %%--------------------------------------------------------------------
 -spec tensor_data(reference()) -> {ok, list()} | {error, binary()}.
 tensor_data(TensorRef) ->
-    synap_torch_nif:tensor_data(TensorRef).
+    synap_torch_nif:tensor_to_list(TensorRef).
 
 %%--------------------------------------------------------------------
 %% @doc Create ONNX tensor from data and shape
