@@ -66,32 +66,49 @@ SynapNIF provides specialized state machines for machine learning operations in 
 
 ## Quick Start
 
-### 1. Setup Dependencies
+> **Note**: SynapNIF now supports both Linux and macOS! The build process has been unified with `SynapNifBuild.sh`.
 
-Choose one or both backends:
+### 1. Setup Dependencies and Build
+
+Use the unified build script for both Linux and macOS:
 
 ```bash
+# Setup all dependencies (PyTorch and ONNX Runtime)
+./SynapNifBuild.sh setup
+
+# Compile the project
+./SynapNifBuild.sh compile
+
+# Or setup only specific backend
+./SynapNifBuild.sh setup --skip-onnx    # PyTorch only
+./SynapNifBuild.sh setup --skip-torch   # ONNX only
+```
+
+### Alternative: Manual Setup
+
+You can also run the setup scripts individually:
+
 ```bash
 # PyTorch support
 ./scripts/setup_torch.sh
 # ONNX Runtime support  
 ./scripts/setup_onnx.sh
-```
+
+# Then compile
+./SynapNifBuild.sh compile
 ```
 
-### 2. Build the Project
+### 2. Start Erlang Shell
 
 ```bash
-./build.sh
-```
+# Using the build script (automatically sets library paths)
+./SynapNifBuild.sh shell
 
-### 3. Start Erlang Shell
-
-```bash
+# Or manually with rebar3
 rebar3 shell
 ```
 
-### 4. Basic Usage
+### 3. Basic Usage
 
 ```erlang
 % Create a PyTorch model manager

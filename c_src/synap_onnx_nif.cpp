@@ -19,7 +19,7 @@
 #include <cstdlib>  // for setenv
 
 #ifdef USE_ONNX
-#include <onnxruntime/onnxruntime_cxx_api.h>
+#include <onnxruntime_cxx_api.h>
 #endif
 
 // Resource types for ONNX objects
